@@ -60,7 +60,8 @@ def _bench_config(tmp_path: Path) -> Path:
     cfg = json.loads((ROOT / "config" / "rb-vor.json").read_text())
     cfg["sdr"]["sample_rate_hz"] = 256000
     cfg["sdr"]["tuner_offset_hz"] = -64000
-    cfg["bearing"].update(phase_sign=1, phase_offset_deg=-1.9657)
+    cfg["sdr"].pop("devices", None)    # the aircraft's dongle list (F8), not a test double
+    cfg["bearing"].update(phase_sign=-1, phase_offset_deg=1.9589)
     cfg["log"]["solution_csv"] = str(tmp_path / "solutions.csv")
     p = tmp_path / "bench.json"
     p.write_text(json.dumps(cfg, indent=2))

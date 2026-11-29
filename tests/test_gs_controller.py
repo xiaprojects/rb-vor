@@ -170,11 +170,12 @@ def all_valid(tr):
 
 # -- configuration -------------------------------------------------------------- #
 
-def test_shipped_config_has_the_glide_slope_disabled():
-    """G8: off until a real glide slope has been decoded."""
+def test_shipped_config_has_the_glide_slope_enabled():
+    """A48: on since the glide slope was flown and decoded (G8). It was
+    pinned off until then (A39)."""
     cfg = load(ROOT / "config" / "rb-vor.json")
-    assert cfg.gs.enabled is False
-    assert BASE["gs"]["enabled"] is False
+    assert cfg.gs.enabled is True
+    assert BASE["gs"]["enabled"] is True
 
 
 def test_gs_enabled_requires_loc_enabled(tmp_path):

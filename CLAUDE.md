@@ -567,8 +567,10 @@ spent the whole flight looking at the mirror of the signal: AM ≈ 0, subcarrier
 at the noise floor, flat with geometry. That is exactly F6.
 
 This is precisely the case D5 kept `swap_iq` for — "a per-dongle override".
-**It is a hypothesis, not a measurement, and it is not written into the
-config** (D8) — `swap_iq` is deliberately absent from the shipped FC0012
+**Refuted 2026-11-28 (F8):** an FC0012 with `swap_iq: false` puts the
+carrier at +256 kHz, where the decoder expects it, and decoded CMP to
+TRACKING. The two tuners have the same sense. ~~**It is a hypothesis, not a
+measurement, and it is not written into the config** (D8)~~ — `swap_iq` is deliberately absent from the shipped FC0012
 profile, and a test pins that absence.
 
 **The settings that make it testable** (`sdr.tuner_profiles`): per-tuner
@@ -1261,6 +1263,40 @@ floor, then only tries and undoes probes; a weak VOR on a quiet band stays put
 a Pi or in the air** — the model's FM levels and LNA are assumed. Suite 1121
 passed (1085 + 36 in `tests/test_gainctl.py`); ruff clean.
 
+### A48 — localizer and glide slope ship enabled (2026-11-28)
+Stefano, after flying them: **LOC and GS "working very well" in flight.**
+`loc.enabled`, `gs.enabled` and `record.enabled` were already `true` in the
+committed config (since `2cb8d0f`, Q9) while three tests pinned them off, so
+HEAD failed 48 tests. This makes the config the decision and the tests follow it.
+**Closes Q9.**
+
+- `test_shipped_config_has_the_localizer_enabled` /
+  `…_glide_slope_enabled` replace the two `…_disabled` tests (A33, A39) and
+  pin `true`.
+- `test_statemachine.py`, `test_gainctl.py`, `test_sdr.py`, `test_bridge_io.py`
+  test the **VOR path alone** (v2.2 payload, 109.50 rejected), so they now
+  switch LOC/GS off in their own copy of the config instead of inheriting
+  the shipped one. 41 of the 48 were their fake publishers rejecting
+  `publish(loc=…)`; 4 were the extra `loc*`/`gs*` keys and 109.50 being
+  tuned as a localizer. The LOC/GS paths keep their own tests, which turn the
+  receivers on explicitly.
+- `test_a_config_without_a_loc_block…` drops the `gs` block too: an old
+  config has neither, and `gs.enabled` without `loc` is a config error.
+- **Hidden by the `TypeError`:** three `test_statemachine.py` tests built
+  Δφ 138.9657°, the input that gave radial 137 under the *mirrored* pair
+  (+1 / −1.9657). F8 changed `make()` to −1 / +1.9589 but not `obs()`, so
+  they read 223. Δφ is now 224.9589°. A stale fixture, not a decoder fault —
+  and a reminder that a test failing for one reason can hide a second one (A32).
+
+Suite: 1121 collected, 1121 passed; ruff clean; self-test PASS.
+`sdr.auto_gain` stays **off**: never run on a dongle (A47), not part of what
+flew. What the flight claim does **not** settle, and is not written as
+settled: localizer and glide-slope sense and scale against a known geometry
+(O23, O32 — "working well" is not a recorded deviation against a GPS track,
+the F8 lesson), the TACAN odd-tenth rows in RB-01's list that now tune a
+localizer (O29), and the synthetic validity thresholds (O27). The flight log
+of that flight, analysed like F8, would close O23/O32.
+
 ---
 
 ## Decisions (continued)
@@ -1443,12 +1479,12 @@ DVOR fails). The constant differs from the discriminator's
 (**+1 / −0.6077°** vs +1 / −1.9663°), so `vor_calibrate.py --fm-estimator`
 must match `dsp.fm_estimator`; `docs/calibration.md` says so.
 
-**Gated, not default.** The shipped config stays `"discriminator"` until a
+~~**Gated, not default.** The shipped config stays `"discriminator"` until a
 live dongle has run it through the state machine (acquisition, retune,
 relock). Everything else is in place: `vor_replay.py --fm-estimator
 harmonic` on a real capture gives Δφ 134.19° with spread 0.65° (vs 0.93°),
 and the daemon replays the same capture to TRACKING with the harmonic
-constant. Flip = one config key plus a re-run of the calibration tool.
+constant. Flip = one config key plus a re-run of the calibration tool.~~ **Flipped by F9 (2026-11-29)** for a flight test, with the constant +0.368 confirmed on PRU.
 
 Two consequences to act on later:
 - With the FM path no longer the limit, the A11 flag thresholds are
@@ -1483,12 +1519,15 @@ warns) — and the measured A25/D6 DSP settings. 560 tests pass; the real
 capture replays through the daemon to radial 137–138° with all six fields.
 
 **Corrections this forces in this file.**
-- F1's premise is withdrawn: the committed 1.0.0 config says `phase_sign +1`,
+- ~~F1's premise is withdrawn: the committed 1.0.0 config says `phase_sign +1`,
   not −1. The −1 came from the older `rb-vor - Copy.json`; the sign the
   flight confirmed agrees with the synthetic calibration. The +4.09° between
   the flight constant (+2.12) and the synthetic one (−1.97) is the
   station/installation offset (T8), which the self-test now prints. O14
-  (commit the orbit evidence) still stands; O1's *sign* question is answered.
+  (commit the orbit evidence) still stands; O1's *sign* question is answered.~~
+  **Wrong — see F8.** Nothing in the tree ever showed that the 1.0.0 `+1` had
+  been checked against a known radial; "the flown config" was taken as proof
+  of itself. The older −1 was right.
 - A2's rule "ship `null`" is superseded by 1.0.0's decision to ship the
   flight calibration in `config/rb-vor.json`; the mechanism (null → no
   bearing) is unchanged and its tests now construct that case explicitly.
@@ -1579,7 +1618,7 @@ Field config against the shipped defaults:
 
 | key | shipped | field | note |
 |---|---|---|---|
-| `bearing.phase_sign` | null (synthetic: +1) | ~~**−1**~~ **+1** in the 1.0.0 commit | F1 as first written was wrong — D8 |
+| `bearing.phase_sign` | null (synthetic: +1) | ~~**−1**~~ ~~**+1** in the 1.0.0 commit~~ **−1** | ~~F1 as first written was wrong — D8~~ F1 as first written was right; D8 was wrong — F8 |
 | `bearing.phase_offset_deg` | null (synthetic: −1.9657) | **+2.12** | +4.09° beyond the synthetic constant = station/installation offset (T8) |
 | `sdr.tuner_offset_hz` | −256000 | **0** | F2 |
 | `sdr.swap_iq` | false | true | A22 |
@@ -1590,6 +1629,8 @@ Field config against the shipped defaults:
 | `quality.flag_stab_threshold` | 0.40 | 0.30 | F2 — compensating |
 
 ### F1 — ~~the sign was wrong, as O1 warned~~; the proof is still not in the tree
+**2026-11-28: the sign *was* wrong, as O1 warned — proved in flight by F8.**
+The D8 withdrawal below is itself withdrawn.
 ~~A real station decodes with `phase_sign −1`, the opposite of the synthetic
 calibration.~~ **Withdrawn 2026-09-13 (D8):** the 1.0.0 commit — the flown
 config — carries `phase_sign +1`; the −1 came from an older file. The sign
@@ -1734,9 +1775,11 @@ Causes, after the config was confirmed:
   (`phase_sign +1`, `phase_offset_deg +2.12`), so A2 was not suppressing the
   radial either.
 - ~~**Leading hypothesis: the wrong dongle.**~~ **Eliminated by A28**: index 0
-  is the VOR antenna. rb-vor was on the right coax. The leading hypothesis is
+  is the VOR antenna. rb-vor was on the right coax. ~~The leading hypothesis is
   now tuner-dependent spectral sense — the dongle is an **FC0012** and every
-  convention here was measured on an **R820T**.
+  convention here was measured on an **R820T**.~~ **Refuted by F8**: an FC0012
+  with `swap_iq: false` decoded CMP. F6 is unexplained; noise floor, gain and
+  terrain (F8's PRU shadow) remain.
 - Still open: `gain_db` was 14.4 (A27 raises it), and whether 109.400 carries
   a station there at all (O20).
 - **No IQ exists from this flight**: `record.enabled` was false. Note before
@@ -1795,6 +1838,147 @@ the AFC wandered to +3…+66 kHz on noise on both flights (A25 says noise never
 triggers it), and sidecars carry a frozen `utc` (the template's daemon-start
 time), `tool_version 0.9.0`, and `gain_db` null — the last fixed by A47.
 
+
+### F8 — flights 2026-11-28: the first real bearing, and it was mirrored (2026-11-28)
+Data: `../roastbeef/test-data/20261128/` — `rb-vor/vor.csv`, 167 flag
+captures (84 of 109.400, 26 of 110.800, 57 of 114.400),
+`flightlog-20261128115049.0608.sqlite` (morning), `…142220.0165.sqlite`
+(afternoon, back to Montemelino), journal `20261128.txt`. Dongle: the
+**FC0012**, serial `stx:868:0` (a Stratux serial: rb-vor got it after 30 s
+of `LIBUSB_ERROR_BUSY`), gain 19.2, `swap_iq` false, offset −256 kHz.
+Analysis scripts in the session scratchpad; the method is what matters.
+
+**Campagnano CMP, 111.40, 14:34:04–14:35:14 UTC** (21–23 nm, ~4400 ft):
+TRACKING 5 s after the tune, AM 0.21–0.29, 30 Hz SNR 32–46 dB, deviation
+450 Hz. RB-01 received `vorstatus 5`, `vorradial` 28–33. GPS puts the
+aircraft on the **331–334° magnetic** radial (openAIP magvar 3.6°).
+Published radial against GPS, 68 windows:
+
+| model | mean residual | sd |
+|---|---|---|
+| `phase_sign +1` (flown) | +59° | 2.1°, drifting 61 → 56° |
+| `phase_sign −1` | −3.8° | **0.86°**, flat |
+
+GPS moved 330.7 → 333.9°; the published value moved 33 → 30. Only −1 fits
+the trend. **PRU 109.40, 12:01:31–12:02:01** (15–18 nm, weak, correctly
+flagged: carrier 17 dB over the floor per 62 Hz bin, AM 0.05–0.09):
+replayed windows average 233° at −1 / +1.72 against GPS 230–227°, and 130°
+at +1. Two stations, two geometries, one sign.
+
+**Root cause: the generator.** `vor_gen.py` built the CVOR as
+`cos(ωt + radial)` — the variable *leading* the reference. A real CVOR's
+pattern rotates clockwise, so at azimuth θ its maximum arrives θ/360 of a
+cycle after north: the variable *lags*. Generator and demodulator agreed
+with each other and calibrated to +1, the O1 scenario to the letter; the
+1.0.0 config inherited it and D8 mistook "flown" for "verified". The error
+of a mirrored calibration is about twice the radial (minus ~2°), so it looks
+right near 0° and 180° and is easy to miss on the ground.
+
+**Fixed:** the generator now makes the variable lag (`cvor` −radial, `dvor`
+FM +radial, `dvor-reversed` −radial). `vor_calibrate.py` gives **−1 /
++1.9589°** (discriminator; the two radials agree to 0.014°) and **−1 /
++0.6080°** (harmonic). The shipped config carries the flight value **−1 /
++1.72°**: the station/installation offset is −0.24°, against the +4.09° the
+mirrored pair implied (the "offset" was mirror error). `docs/calibration.md`
+had predicted this row: "≈ +1.97°, mirrored → phase_sign inverted". The
+self-test now warns on any sign other than −1. Tests updated to the new
+synthetic constant; A6's three-way check (CVOR = DVOR, reversed fails)
+still holds. Caveats: one strong station over 70 s and 3° of radial; the
+offset depends on the station's published declination. More stations
+before treating +1.72 as better than ±2°.
+
+**The other channels, all correctly NO_SIGNAL:**
+- PRU 109.40 in the afternoon (10–16 nm, ~2000 ft, over Trasimeno): carrier
+  2.6 dB over the floor, against 17 dB at 2900 ft on the same bearing in the
+  morning. Terrain shadow from the hills west of Perugia (hypothesis).
+- 114.40 "BOL" (8–16 nm): **no carrier at 114.400**; the only peak is at
+  114.4145 MHz. The DB entry is `unconfirmed` (ourairports); check the AIP —
+  Bolsena may be withdrawn. Afternoon ADC 58–65 counts RMS, 3–7 % clipping
+  at 4400 ft: F7's overload again.
+- 110.80 RMC at 48 nm, 2800 ft: carrier 8 dB, nothing decodable.
+
+**Also:** the FC0012's sense is the R820T's (A28/O21 closed); its residual
+frequency error is +1–2 ppm over the applied 9. The config now lists
+`sdr.devices` (the FC0012 by its current serial, the 11-21 R820T by
+`61935323`), so `stx:1090:0` can never be opened (handoff 2026-11-21 §2);
+renaming `stx:868:0` with `rtl_eeprom` is still to do. The recorder wrote a
+new, longer capture about every second while flagged: 6.6 GB for two flights
+(O18 in practice). 10 overruns on 109.40 at 14:48–14:50.
+
+Suite: 1121 collected, 1073 passed, 48 failed — the **same 48 that fail on
+HEAD before this change**, all because the committed `config/rb-vor.json` is
+the aircraft's (`loc`, `gs`, `record` enabled) while tests pin them off (Q9's
+pattern). The three end-to-end tests that fake dongles now drop the shipped
+`sdr.devices`, since those serials belong to the aircraft. Ruff clean;
+self-test PASS with the station/installation offset reported as −0.24°.
+**Not run:** anything on the Pi, and no flight with the corrected sign yet.
+
+
+### F9 — flight 2026-11-29: localizer and VOR checked against GPS; thresholds lowered for a flight test (2026-11-29)
+Data: `../roastbeef/test-data/20261129/` (`rb-vor/loc.csv`, `vor.csv`, 35
+localizer and 79 VOR captures, `flightlog-20261129111104.0631.sqlite`).
+FC0012 at 19.2 dB, calibration −1 / +1.72, discriminator. Every window was
+replayed through `LocDemod` / `VorDemod` and compared with the GPS track.
+Localizer timing is exact: a ring that is not full replays the logged tone
+SNR to 0.00 dB.
+
+**Localizer, IPE 110.95 (LIRZ ILS 01).** Tuned 11:18–11:20 only, 64 s of IQ.
+The aircraft crossed the approach course 9.3 km from the localizer at 2680 ft
+heading 285°. **Sense correct** (east of the centreline +, west −) and
+**scale correct**: a fit gives full scale at 2.46° and the centreline 0.06°
+off, against the nominal Cat I 2.41° (localizer placed 300 m beyond the stop
+end: an assumption, which the fit confirms). Two-frequency localizer: the AFC
+sits on −3.8 kHz in the clearance region and +3.6 kHz near the course, and
+the DDM stayed right across the change. Peak tone SNR only 27 dB, against
+50 dB for the glide slope on the same dongle at the same moment (F7's VHF
+overload again; the GS read fly down, consistent with ~5° elevation).
+
+| validity | valid / 124 | in-sector RMS / max, % FS | wrong side |
+|---|---|---|---|
+| 26 dB, SDM 0.20 (A37) | 6 | 9.3 / 17.8 | 0 |
+| 20 dB, SDM 0.20 | 16 | 7.4 / 17.8 | 0 |
+| 18 dB, SDM off | 18 | 8.2 / 17.8 | 0 |
+| 6 dB, SDM off | 26 | 8.2 / 17.8 | 0 |
+
+At 20 dB the SDM flag binds (SDM 0.14–0.15 at 20–22 dB tone SNR, as the
+synthetic table predicts). With the SDM flag off, the tone-frequency
+steadiness flag rejected every noise window (they reached 12.7 dB). **Limit
+of the evidence:** 17 in-sector windows from one crossing, the weakest at
+18.8 dB (16 % FS); everything below is clearance (pegged), which shows the
+side, not the accuracy. The synthetic sweep's worst window at 20–22 dB is
+44 % FS, a tail 17 windows would not show.
+
+**VOR, PRU 109.40.** 324 windows from 42 captures. The calibration holds on
+a second station: −0.70° mean residual (discriminator, +1.72); with the
+harmonic estimator (D7) at +0.368 (= synthetic +0.6080 plus F8's −0.24)
+**+0.08°**. Discriminator by AM depth: ≥ 0.12 RMS 3.5–4.9°, 0.105–0.12
+5.3° (max 12.8°), 0.09–0.105 12.5° (max 23°); recovered deviation 100–220 Hz
+against 480, i.e. the FM path below threshold (A25). With the shipped
+estimator 0.35 was already the lowest safe `flag_am_threshold`. Harmonic,
+through the real `QualityEstimator`: 0.35 → 42 valid windows, 2.6° RMS;
+**0.17 (AM ≈ 0.05) → 96 valid, 2.9° RMS, max 9.5°, 0 % over 10°**. Below
+AM 0.05 the raw windows are noise (0.03–0.05: 59° RMS) and only the
+stability flag protects, so 0.17 is the floor.
+
+**Changed for the next flight, at Stefano's request (a flight test, not a
+settled default):**
+- `loc.quality.flag_snr_db` 26 → **12**, `loc.quality.flag_sdm` 0.20 →
+  **0** (off). Below 18.8 dB nothing near the course was measured: watch for
+  a wrong-side or jumping needle, and revert to 26 / 0.20 if one is seen.
+  Windows between 12 and 26 dB score q_snr 0 and so publish DEGRADED
+  (`locstatus` 4).
+- `dsp.fm_estimator` **harmonic** — the D7 gate. Its remaining condition,
+  acquisition / retune / relock through the state machine on a live dongle,
+  is what this flight tests.
+- `bearing.phase_offset_deg` 1.72 → **0.368** (must match the estimator,
+  `docs/calibration.md`); `quality.flag_am_threshold` 0.35 → **0.17**.
+  O17 (re-derive the A11 thresholds for the harmonic estimator) is answered
+  for `q_am` only, on one station; `q_sub` still uses `sub_level`.
+
+`tests/test_config.py` pins the new shipped calibration and estimator.
+Suite 1121 passed; ruff clean; self-test PASS (station offset −0.24°).
+**Not run:** anything on the Pi or in the air with these settings.
+
 ---
 
 ## Open questions to Stefano ~~(block M7 only)~~
@@ -1809,7 +1993,7 @@ time), `tool_version 0.9.0`, and `gain_db` null — the last fixed by A47.
 | Q6 | Is a ground capture near an ILS runway possible before the aircraft receiver is fixed, and where? | L7 waits (O23) |
 | Q7 | Licence for this repo (the `LICENSE` TODO)? | no GPL code ported; the localizer was written from Annex 10 and measurement |
 | Q8 | Phase B hides the VOR plate's deviation bar in VOR mode too: it was always drawn centred there (a constant 0, never a deviation), which looks like "on course". Keep it hidden? | hidden; the bar is drawn only for a localizer with `locstatus >= 4` |
-| Q9 | `2cb8d0f` commits `loc.enabled: true` while a test pins false, so HEAD fails it; the working tree reverts to false, uncommitted. Commit the revert? | left as found (A39) |
+| ~~Q9~~ | ~~`2cb8d0f` commits `loc.enabled: true` while a test pins false, so HEAD fails it; the working tree reverts to false, uncommitted. Commit the revert?~~ | **Decided by A48**: enabled, tests follow the config. |
 | Q10 | With two dongles listed and the GS one busy (the radio), should the glide slope fall back to sharing the nav dongle? | no: GS shows NO SDR, LOC continues (D10) |
 | Q11 | How are NAV / GS / radio dongles kept from Stratux's automatic assignment: a reserved serial prefix skipped by `configDevices()`? Which prefix? | plain serials in `sdr.devices`; H3 waits (O38) |
 | Q12 | Should the RB-01 settings page edit `sdr.devices`? | file only |

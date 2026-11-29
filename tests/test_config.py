@@ -56,14 +56,20 @@ def test_shipped_default_config_loads():
 
 def test_shipped_config_carries_the_flight_calibration_and_a2_still_holds(tmp_path, base):
     """Amendment A2 is the *mechanism*: null calibration -> no bearing, ever.
-    Since 1.0.0 the shipped file carries the flight-validated constants
-    (phase_sign +1, phase_offset_deg +2.12); the mechanism is exercised here
-    by nulling them, and the shipped values are pinned so a stray edit shows.
+    Since 1.0.0 the shipped file carries flight constants; since F8
+    (2026-11-28) they are the ones measured against GPS on Campagnano CMP
+    (phase_sign -1, phase_offset_deg +1.72), replacing the mirrored +1 / +2.12.
+    Since F9 (2026-11-29) the shipped estimator is the harmonic one (D7), whose
+    constant is +0.368: synthetic +0.6080 plus the same -0.24 station offset,
+    confirmed on PRU to +0.08 deg.
+    The mechanism is exercised here by nulling them, and the shipped values
+    are pinned so a stray edit shows.
     """
     cfg = load(DEFAULT)
     assert cfg.calibrated
-    assert cfg.bearing.phase_sign == 1
-    assert abs(cfg.bearing.phase_offset_deg - 2.12) < 1e-9
+    assert cfg.bearing.phase_sign == -1
+    assert cfg.dsp.fm_estimator == "harmonic"
+    assert abs(cfg.bearing.phase_offset_deg - 0.368) < 1e-9
     base["bearing"].update(phase_sign=None, phase_offset_deg=None)
     assert not load(write(tmp_path, base)).calibrated
 
@@ -133,10 +139,10 @@ def test_half_a_calibration_is_rejected(tmp_path, base):
 
 
 def test_a_complete_calibration_is_accepted(tmp_path, base):
-    base["bearing"].update(phase_sign=1, phase_offset_deg=-1.9657)
+    base["bearing"].update(phase_sign=-1, phase_offset_deg=1.9589)
     cfg = load(write(tmp_path, base))
     assert cfg.calibrated
-    assert cfg.bearing.phase_sign == 1
+    assert cfg.bearing.phase_sign == -1
 
 
 def test_device_selection_keys_are_accepted_and_optional(tmp_path, base):

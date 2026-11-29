@@ -92,6 +92,7 @@ def _scenario(tmp_path, script, seconds, cfg_edit):
         port = site._server.sockets[0].getsockname()[1]
         cfg = json.loads((ROOT / "config" / "rb-vor.json").read_text())
         cfg["sdr"].update(sample_rate_hz=FS, tuner_offset_hz=OFF, block_samples=16384)
+        cfg["sdr"].pop("devices", None)    # the aircraft's dongle list (F8), not these fakes
         cfg["log"]["solution_csv"] = str(tmp_path / "vor.csv")
         cfg["loc"] = {"enabled": True}
         cfg["gs"] = {"enabled": True}

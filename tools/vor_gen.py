@@ -31,13 +31,18 @@ about them and they decode with ``--swap-iq``.
 Radial encoding, and amendment A6
 ---------------------------------
 - ``cvor``  : AM 30 Hz is the VARIABLE, FM subcarrier carries the REFERENCE.
-              phi_am = radial, phi_fm = 0   ->  phi_am - phi_fm = +radial
+              phi_am = -radial, phi_fm = 0  ->  phi_am - phi_fm = -radial
+              The variable LAGS the reference by the radial, as on a real
+              CVOR: the pattern rotates clockwise, so its maximum reaches
+              azimuth theta, theta/360 of a cycle after it passed north
+              (CLAUDE.md F8; before F8 this file made it LEAD, which is why
+              the synthetic calibration came out +1 and the real stations -1).
 - ``dvor``  : roles swap AND rotation sense reverses -- by design, so that the
               receiver output is unchanged.
-              phi_am = 0, phi_fm = -radial  ->  phi_am - phi_fm = +radial
+              phi_am = 0, phi_fm = +radial  ->  phi_am - phi_fm = -radial
 - ``dvor-reversed`` : a deliberately WRONG DVOR (sense not reversed), which
-              decodes to -radial. It exists so the CVOR/DVOR equivalence test
-              can fail; without it that test would pass trivially.
+              decodes to the negation. It exists so the CVOR/DVOR equivalence
+              test can fail; without it that test would pass trivially.
 
 **AMENDMENT A6.** Plan A, M4/T4 stated that DVOR should decode correctly only
 after flipping ``bearing.phase_sign``. That is wrong. Making the receiver
@@ -149,10 +154,10 @@ class VorParams:
         """Return (phi_am, phi_fm) in radians for the commanded radial."""
         r = np.deg2rad(self.radial_deg)
         if self.vor_type == "cvor":
-            return r, 0.0
+            return -r, 0.0      # variable lags the reference (F8)
         if self.vor_type == "dvor":
-            return 0.0, -r
-        return 0.0, +r          # dvor-reversed: decodes to -radial, on purpose
+            return 0.0, +r
+        return 0.0, -r          # dvor-reversed: decodes to the negation, on purpose
 
 
 def _autolevel(p, probe_s: float = 0.25, headroom: float = 0.92, gen=None) -> float:

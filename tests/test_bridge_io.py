@@ -25,6 +25,11 @@ from tools.vor_gen import VorParams, generate_blocks  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 BASE = json.loads((ROOT / "config" / "rb-vor.json").read_text())
+# The shipped config enables the localizer and glide slope (A48). This file
+# tests the VOR path alone -- v2.2 payload, 109.50 rejected -- so it turns
+# them off; the LOC/GS paths are tested with them on in test_loc_* / test_gs_*.
+BASE["loc"]["enabled"] = False
+BASE["gs"]["enabled"] = False
 FS = 256_000
 
 # the all-fields-zero payload (idle / out of band), v2.2 shape
@@ -60,7 +65,7 @@ def cfg_with(**overrides):
     raw = copy.deepcopy(BASE)
     raw["sdr"]["sample_rate_hz"] = FS
     raw["sdr"]["tuner_offset_hz"] = -FS // 4
-    raw["bearing"].update(phase_sign=1, phase_offset_deg=-1.9657)
+    raw["bearing"].update(phase_sign=-1, phase_offset_deg=1.9589)
     for section, kv in overrides.items():
         raw[section].update(kv)
     return Config(raw=raw)

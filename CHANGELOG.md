@@ -1,3 +1,26 @@
+## Unreleased — localizer and glide slope enabled (CLAUDE.md A48) — 2026-11-28
+
+- **`loc.enabled` and `gs.enabled` ship `true`** after flight use; the wire
+  is RB-VOR-IF v2.4 (`vor*`, `loc*`, `gs*` in one POST). `record.enabled`
+  stays on. `sdr.auto_gain` stays off.
+- Tests: the shipped-config tests now pin LOC/GS on; the VOR-only test files
+  switch them off in their own config. Full suite passes (1121).
+
+## Unreleased — bearing sign corrected from flight data (CLAUDE.md F8) — 2026-11-28
+
+- **Every radial published before this change was mirrored.** Flown against
+  GPS on 2026-11-28, Campagnano CMP 111.40 decoded to TRACKING but showed
+  radial 28–33 with the aircraft on 331–334°. `bearing.phase_sign` is now
+  **−1** and `phase_offset_deg` **+1.72** (was +1 / +2.12). Confirmed on a
+  second station (PRU 109.40, weak).
+- Cause: `tools/vor_gen.py` made the 30 Hz variable lead the reference; a
+  real CVOR makes it lag. Fixed; `vor_calibrate.py` now yields −1 / +1.9589°
+  (harmonic −1 / +0.6080°). Self-test warns on any other sign.
+- `sdr.devices` lists the VOR dongles by serial (FC0012 `stx:868:0`, R820T
+  `61935323`); unlisted dongles such as Stratux's `stx:1090:0` are never
+  opened.
+- FC0012 spectral sense measured: same as the R820T, no `swap_iq` needed.
+
 ## Unreleased — automatic gain within a configured range, shipped disabled (CLAUDE.md A47, F7) — 2026-11-20
 
 - **Automatic tuner gain** (`sdr.auto_gain`: `enabled`, `min_db`, `max_db`;

@@ -41,9 +41,9 @@ def test_uncalibrated_raises_rather_than_guessing(cal):
 
 
 def test_calibrated_pair_is_accepted():
-    cal = BearingCal(phase_sign=1, phase_offset_deg=-1.9657)
+    cal = BearingCal(phase_sign=-1, phase_offset_deg=1.9589)
     assert cal.calibrated
-    assert radial(math.radians(138.9657), cal) == pytest.approx(137.0, abs=1e-6)
+    assert radial(math.radians(-135.0411), cal) == pytest.approx(137.0, abs=1e-6)
 
 
 def test_invalid_sign_rejected():

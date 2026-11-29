@@ -28,6 +28,11 @@ from tools.vor_gen import VorParams, generate_blocks  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 BASE = json.loads((ROOT / "config" / "rb-vor.json").read_text())
+# The shipped config enables the localizer and glide slope (A48). This file
+# tests the VOR path alone -- v2.2 payload, 109.50 rejected -- so it turns
+# them off; the LOC/GS paths are tested with them on in test_loc_* / test_gs_*.
+BASE["loc"]["enabled"] = False
+BASE["gs"]["enabled"] = False
 FS = 256_000
 
 
@@ -89,7 +94,7 @@ def make(calibrated=True, **overrides):
     raw["sdr"]["sample_rate_hz"] = FS
     raw["sdr"]["tuner_offset_hz"] = -FS // 4
     if calibrated:
-        raw["bearing"].update(phase_sign=1, phase_offset_deg=-1.9657)
+        raw["bearing"].update(phase_sign=-1, phase_offset_deg=1.9589)
     else:
         # A2 is a mechanism, not a property of the shipped file: since 1.0.0
         # the shipped config carries the flight calibration, so the
@@ -102,7 +107,7 @@ def make(calibrated=True, **overrides):
     return Controller(cfg, sdr, pub, clock=clock), clock, sdr, pub
 
 
-def obs(amp_a=0.30, sub=0.30, snr=60.0, dphi_deg=138.9657, overrun=False):
+def obs(amp_a=0.30, sub=0.30, snr=60.0, dphi_deg=224.9589, overrun=False):
     return Observation(t=0.0, phi_a=np.deg2rad(dphi_deg), phi_b=0.0,
                        amp_a=amp_a, amp_b=480.0, carrier=1.0, sub_level=sub,
                        noise_est=amp_a / (10 ** (snr / 20)), overrun=overrun)
@@ -317,7 +322,7 @@ def test_degraded_is_a_real_state_with_a_nonzero_signal():
     for i in range(8):
         c._discard_next = False
         c._handle(obs(amp_a=0.105, sub=0.05, snr=26.0,
-                      dphi_deg=138.9657 + (6.0 if i % 2 else -6.0)))
+                      dphi_deg=224.9589 + (6.0 if i % 2 else -6.0)))
     assert c.state is State.DEGRADED
     vordir, vorsignal, *_ = pub.last
     assert vordir is not None

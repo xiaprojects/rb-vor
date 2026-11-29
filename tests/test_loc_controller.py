@@ -116,16 +116,18 @@ def all_valid(tr):
 # disabled: exactly as before
 # --------------------------------------------------------------------------- #
 
-def test_shipped_config_has_the_localizer_disabled():
-    """Plan L7: off until a real localizer has been decoded."""
+def test_shipped_config_has_the_localizer_enabled():
+    """A48: on since the localizer was flown and decoded (plan L7). It was
+    pinned off until then (A33)."""
     cfg = load(ROOT / "config" / "rb-vor.json")
-    assert cfg.loc.enabled is False
-    assert BASE["loc"]["enabled"] is False
+    assert cfg.loc.enabled is True
+    assert BASE["loc"]["enabled"] is True
 
 
 def test_a_config_without_a_loc_block_loads_with_the_localizer_off(tmp_path):
     raw = copy.deepcopy(BASE)
     raw.pop("loc")
+    raw.pop("gs", None)          # an old config has neither block
     p = tmp_path / "old.json"
     p.write_text(json.dumps(raw))
     cfg = load(p)

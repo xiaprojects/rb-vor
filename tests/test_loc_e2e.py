@@ -98,7 +98,8 @@ def test_daemon_against_the_mock_bridge_alternating_vor_loc_and_off(tmp_path, mo
 
         cfg = json.loads((ROOT / "config" / "rb-vor.json").read_text())
         cfg["sdr"].update(sample_rate_hz=FS, tuner_offset_hz=OFF, block_samples=16384)
-        cfg["bearing"].update(phase_sign=1, phase_offset_deg=-1.9657)
+        cfg["sdr"].pop("devices", None)    # the aircraft's dongle list (F8), not these fakes
+        cfg["bearing"].update(phase_sign=-1, phase_offset_deg=1.9589)
         cfg["log"]["solution_csv"] = str(tmp_path / "vor.csv")
         cfg["loc"] = {"enabled": True}
         cfg["bridge"].update(ws_url=f"ws://127.0.0.1:{port}/bridge",

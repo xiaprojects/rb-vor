@@ -36,6 +36,11 @@ from tools.vor_gen import VorParams, generate_blocks  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 BASE = json.loads((ROOT / "config" / "rb-vor.json").read_text())
+# The shipped config enables the localizer and glide slope (A48). This file
+# tests the VOR path alone -- v2.2 payload, 109.50 rejected -- so it turns
+# them off; the LOC/GS paths are tested with them on in test_loc_* / test_gs_*.
+BASE["loc"]["enabled"] = False
+BASE["gs"]["enabled"] = False
 FS = 256_000
 
 
@@ -310,7 +315,7 @@ def test_live_path_decodes_a_real_bearing():
     raw = copy.deepcopy(BASE)
     raw["sdr"].update(sample_rate_hz=FS, tuner_offset_hz=-FS // 4,
                       block_samples=1 << 15, buffer_blocks=64)
-    raw["bearing"].update(phase_sign=1, phase_offset_deg=-1.9657)
+    raw["bearing"].update(phase_sign=-1, phase_offset_deg=1.9589)
     cfg = Config(raw=raw)
 
     p = VorParams(radial_deg=213, fs=FS, seconds=14.0, offset_hz=-FS // 4,
@@ -376,7 +381,7 @@ def test_reader_outrunning_the_consumer_publishes_nothing_rather_than_garbage():
     raw = copy.deepcopy(BASE)
     raw["sdr"].update(sample_rate_hz=FS, tuner_offset_hz=-FS // 4,
                       block_samples=1 << 15, buffer_blocks=4)
-    raw["bearing"].update(phase_sign=1, phase_offset_deg=-1.9657)
+    raw["bearing"].update(phase_sign=-1, phase_offset_deg=1.9589)
     cfg = Config(raw=raw)
 
     p = VorParams(radial_deg=213, fs=FS, seconds=6.0, offset_hz=-FS // 4,

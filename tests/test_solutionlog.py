@@ -252,7 +252,7 @@ def _cfg(tmp_path, trigger="on_flag"):
     raw = copy.deepcopy(BASE)
     raw["sdr"].update(sample_rate_hz=FS, tuner_offset_hz=-FS // 4,
                       block_samples=1 << 15)
-    raw["bearing"].update(phase_sign=1, phase_offset_deg=-1.9657)
+    raw["bearing"].update(phase_sign=-1, phase_offset_deg=1.9589)
     raw["record"].update(enabled=True, trigger=trigger, dir=str(tmp_path / "iq"))
     return Config(raw=raw)
 
@@ -349,7 +349,7 @@ def test_no_recorder_and_no_sink_is_the_default_and_changes_nothing(tmp_path):
     raw = copy.deepcopy(BASE)
     raw["sdr"].update(sample_rate_hz=FS, tuner_offset_hz=-FS // 4,
                       block_samples=1 << 15)
-    raw["bearing"].update(phase_sign=1, phase_offset_deg=-1.9657)
+    raw["bearing"].update(phase_sign=-1, phase_offset_deg=1.9589)
     cfg = Config(raw=raw)
     clock = FakeClock()
     t = RecordingTransport()

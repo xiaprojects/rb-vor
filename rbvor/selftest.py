@@ -31,7 +31,11 @@ RADIAL = 137.0
 #: against these, never against the config's constant: a flight calibration
 #: includes the station and installation offset (T8), which the generator
 #: does not have. The difference is reported, not failed.
-SYNTHETIC_CAL = {"discriminator": -1.9663, "harmonic": -0.6077}
+SYNTHETIC_CAL = {"discriminator": 1.9589, "harmonic": 0.6080}
+#: The sign both the generator and real stations calibrate to (CLAUDE.md F8:
+#: -1 on Campagnano CMP against GPS, and -1 from the generator once its CVOR
+#: made the variable lag the reference, as a real one does).
+SYNTHETIC_SIGN = -1
 
 PASS, FAIL, WARN = "PASS", "FAIL", "WARN"
 
@@ -124,10 +128,11 @@ def run_self_test(config_path: Path | None = None) -> int:
                       f"offset {cfg.bearing.phase_offset_deg:+.4f} deg "
                       f"(fm_estimator {estimator}; {station:+.2f} deg beyond "
                       f"the synthetic constant = station/installation offset)")
-                if cfg.bearing.phase_sign != 1:
+                if cfg.bearing.phase_sign != SYNTHETIC_SIGN:
                     r.add("calibration sign", WARN,
-                          "phase_sign is -1: the synthetic chain calibrates to +1, "
-                          "so a real station confirmed the opposite -- see O1")
+                          f"phase_sign is {cfg.bearing.phase_sign:+d}: the synthetic "
+                          f"chain and the real stations of F8 calibrate to "
+                          f"{SYNTHETIC_SIGN:+d}, so every bearing is mirrored")
             else:
                 r.add("bearing calibration present", WARN,
                       "not set -- the daemon will publish only flags (A2). "
@@ -169,7 +174,7 @@ def run_self_test(config_path: Path | None = None) -> int:
           f"{o.amp_b:.0f} Hz (nominal 480)")
 
     # 4 -- bearing, against the synthetic constant for this estimator
-    cal = BearingCal(phase_sign=1, phase_offset_deg=SYNTHETIC_CAL[estimator])
+    cal = BearingCal(phase_sign=SYNTHETIC_SIGN, phase_offset_deg=SYNTHETIC_CAL[estimator])
     tr = BearingTracker(cal, history=5)
     q = QualityEstimator(cfg.quality if cfg else QualityParams())
     errs, vals = [], []

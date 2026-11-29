@@ -19,6 +19,18 @@
     "device_args": "driver=rtlsdr",
     "device_serial": "",
     "device_index": 0,
+    "devices": [
+      {
+        "device_serial": "stx:868:0",
+        "use": ["nav", "gs"],
+        "_note": "FC0012 flown 2026-11-28 (CLAUDE.md F8). A Stratux serial: rename it with `rtl_eeprom -d <n> -s VOR1` and update this entry, or Stratux may claim it for 868 MHz (rb-vor waited 30 s for it at boot). Only listed dongles are ever opened, so stx:1090:0 is safe."
+      },
+      {
+        "device_serial": "61935323",
+        "use": ["nav", "gs"],
+        "_note": "Nooelec R820T of 2026-11-21. Alone it serves nav and the glide slope shares it, as before. With both plugged in it becomes the dedicated glide-slope dongle (A40)."
+      }
+    ],
     "sample_rate_hz": 1024000,
     "tuner_offset_hz": -256000,
     "gain_mode": "manual",
@@ -35,7 +47,7 @@
     "tuner_profiles": {
       "FC0012": {
         "gain_db": 19.2,
-        "_note": "VOR antenna in this aircraft (index 0; the R820T2 at index 1 serves 1090 MHz, which the FC0012 cannot reach: max 948.6 MHz). Differences from the R820T: (1) GAIN: only five steps, -9.9 / -4.0 / 7.1 / 17.9 / 19.2 dB; any other value is snapped to the nearest step and logged, so 19.2 is the top of its range (32.8 would clamp to 19.2, the 14.4 flown in F6 really ran at 17.9). Starting point, not measured: O19 wants a gain sweep judged on carrier-to-floor in `vor_replay.py --survey`. (2) SPECTRAL SENSE: zero-IF, no spectrum inversion in librtlsdr, whereas the R820T is low-IF with inversion; swap_iq false (D5) was measured on the R820T only. Hypothesis for F6, not a measurement, so swap_iq is deliberately ABSENT here (a test pins that): if `vor_replay.py --auto-swap` on a capture from THIS dongle says the swapped sense wins, add \"swap_iq\": true HERE, never globally (A28, O21). (3) PPM: none set, falls back to the sdr block (9, measured on another dongle); measure it for this one. (4) SENSITIVITY: far worse VHF noise figure than the R820T2; replacing it with an R820T2 removes all of the above (A28)."
+        "_note": "VOR antenna in this aircraft (index 0; the R820T2 at index 1 serves 1090 MHz, which the FC0012 cannot reach: max 948.6 MHz). Differences from the R820T: (1) GAIN: only five steps, -9.9 / -4.0 / 7.1 / 17.9 / 19.2 dB; any other value is snapped to the nearest step and logged, so 19.2 is the top of its range (32.8 would clamp to 19.2, the 14.4 flown in F6 really ran at 17.9). Starting point, not measured: O19 wants a gain sweep judged on carrier-to-floor in `vor_replay.py --survey`. (2) SPECTRAL SENSE: measured 2026-11-28 (F8): with the sdr-block swap_iq false the carrier is where the decoder expects it (+256 kHz) and Campagnano CMP decoded to TRACKING, so the FC0012 needs no override; swap_iq stays ABSENT here (a test pins that). A28's sense hypothesis for F6 is refuted. (3) PPM: none set, falls back to the sdr block (9); the 2026-11-28 captures put the carrier 125-250 Hz low, i.e. about +1 to +2 ppm still to add. (4) SENSITIVITY: far worse VHF noise figure than the R820T2; replacing it with an R820T2 removes all of the above (A28)."
       },
       "R820T": {
         "gain_db": 32.8,
@@ -68,11 +80,11 @@
     "_note": "intermediate 32 kHz, demod 4 kHz, output 1 kHz (A9); channel 13 kHz/511 taps and sub 255 taps (A25); 2 s windows at 1 s hop (A25)",
     "afc_threshold_hz": 300.0,
     "afc_tau_s": 1.0,
-    "fm_estimator": "discriminator"
+    "fm_estimator": "harmonic"
   },
   "bearing": {
-    "phase_sign": 1,
-    "phase_offset_deg": 2.12,
+    "phase_sign": -1,
+    "phase_offset_deg": 0.368,
     "station_cal_deg": 0.0,
     "smooth_n": 3
   },
@@ -89,7 +101,7 @@
     "snr_hi_db": 46.0,
     "stab_full_deg": 10.0,
     "flag_sub_threshold": 0.15,
-    "flag_am_threshold": 0.35,
+    "flag_am_threshold": 0.17,
     "flag_stab_threshold": 0.4,
     "history": 5
   },
@@ -115,6 +127,11 @@
   },
   "loc": {
     "enabled": true,
+    "quality": {
+      "flag_snr_db": 12.0,
+      "flag_sdm": 0.0,
+      "_note": "FLIGHT TEST of 2026-11-29 (CLAUDE.md F9): 12 dB with the SDM check off, against 26 / 0.20 (A37). The 11-29 crossing of IPE showed no wrong-side window passing down to 6 dB with the SDM check off (the tone-frequency steadiness check rejected all noise), but accuracy near the course is only evidenced down to 18.8 dB. Revert to 26 / 0.20 if a wrong-side needle is seen."
+    },
     "_note": "ILS localizer (CLAUDE.md A33-A37, D9; RB-VOR-IF v2.3). Off until a real localizer has been decoded (docs/loc-plan.md L7). Every other loc key is optional with defaults in rbvor/config.py LOC_DEFAULTS."
   },
   "gs": {

@@ -24,7 +24,7 @@ from rbvor.bearing import BearingCal, angular_difference  # noqa: E402
 from rbvor.quality import QualityEstimator, QualityParams  # noqa: E402
 from tools.vor_sweep import run_one  # noqa: E402
 
-CAL = BearingCal(phase_sign=1, phase_offset_deg=-1.9657)
+CAL = BearingCal(phase_sign=-1, phase_offset_deg=1.9589)
 QP = QualityParams()
 RADIALS = (0, 45, 137, 213, 300)
 

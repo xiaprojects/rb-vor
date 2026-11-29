@@ -227,8 +227,9 @@ def test_phase_difference_is_stable_within_a_run(radial):
 
 
 def test_residual_is_the_same_constant_for_every_radial():
-    """This, not absolute accuracy, is what M3 has to establish."""
-    resid = np.array([(circ_mean(dphi_deg(run(r))) - r) % 360.0
+    """This, not absolute accuracy, is what M3 has to establish.
+    delta_phi = -radial + constant: the variable lags the reference (F8)."""
+    resid = np.array([(circ_mean(dphi_deg(run(r))) + r) % 360.0
                       for r in (0, 45, 90, 137, 200, 270, 330, 359)])
     assert circ_spread(resid) < 0.2
     # and it is the small delay predicted for the discriminator, not something
@@ -257,9 +258,9 @@ def test_reversed_dvor_is_detected_as_the_negation():
     fwd = circ_mean(dphi_deg(run(r, "dvor")))
     rev = circ_mean(dphi_deg(run(r, "dvor-reversed")))
     # The same constant residual applies to both, so the reversed case must land
-    # on -r plus that residual. (angdiff is bounded by 180 -- comparing fwd and
-    # rev directly can never exceed it.)
-    assert angdiff(rev, (-r + (fwd - r)) % 360.0) < 0.5
+    # on +r plus that residual (forward is -r + residual, F8). (angdiff is
+    # bounded by 180 -- comparing fwd and rev directly can never exceed it.)
+    assert angdiff(rev, (r + (fwd + r)) % 360.0) < 0.5
     assert angdiff(fwd, rev) > 80.0
 
 
@@ -497,7 +498,7 @@ def test_harmonic_constant_is_the_same_across_radials():
     res = []
     for radial in (0.0, 45.0, 137.0, 213.0, 300.0):
         obs = _harm(radial)
-        res.append((radial - circ_mean(dphi_deg(obs)) + 180) % 360 - 180)
+        res.append((radial + circ_mean(dphi_deg(obs)) + 180) % 360 - 180)
     assert max(res) - min(res) < 0.05, res
 
 

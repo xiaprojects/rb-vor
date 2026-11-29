@@ -105,7 +105,10 @@ def reference_decode(z: np.ndarray, fs: int = FS, offset_hz: int = OFFSET,
     amp_sub = float(np.std(sub_band) * np.sqrt(2))
     _, amp_id = _tone_phase(_bandpass_fft(audio, fs, 900, 1140), fs, IDENT_HZ, seconds)
 
-    radial = np.rad2deg(phi_am - phi_fm) % 360.0
+    # The variable (AM) LAGS the reference (FM) by the radial, as on a real
+    # CVOR (CLAUDE.md F8). Before F8 this read phi_am - phi_fm and agreed
+    # with a generator that had the sense backwards.
+    radial = np.rad2deg(phi_fm - phi_am) % 360.0
     return {
         "radial": radial, "carrier": carrier,
         "am_depth": amp_am / carrier, "sub_depth": amp_sub / carrier,
