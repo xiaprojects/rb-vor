@@ -69,6 +69,20 @@ async def _run(cfg, args) -> int:
         await transport.start()
 
     publisher = Publisher(cfg.publish, transport)
+
+    # A49: alerts to RB-01 (POST /alert) when a dongle stops delivering
+    # samples. Only when the channel comes from the bridge: in bench mode a
+    # dead dongle is exit 3, and replay has no dongle.
+    alerts = None
+    if args.freq is None and args.replay is None:
+        from rbvor.alerts import RecordingAlerts, RestAlerts, alert_url_for
+        alert_url = cfg.bridge.get("alert_url", alert_url_for(cfg.bridge["rest_url"]))
+        if args.dry_run:
+            alerts = RecordingAlerts(echo=True)
+        elif alert_url:
+            alerts = RestAlerts(alert_url, cfg.bridge.get("alert_type", 5),
+                                timeout_s=max(2.0, cfg.bridge["http_timeout_s"]))
+            await alerts.start()
     sd = SdNotify()
     live = args.replay is None
     gs_on = cfg.gs.enabled
@@ -194,7 +208,9 @@ async def _run(cfg, args) -> int:
                             gs_sdr=gs_reader, allocate=allocate_fn,
                             gs_solution_sink=gs_logger.write if gs_logger else None,
                             gs_obs_sink=gs_obs_sink,
-                            gs_recorder=gs_recorder)
+                            gs_recorder=gs_recorder,
+                            sdr_dead_s=(cfg.sdr.get("dead_s", 5.0) or None) if live else None,
+                            alerts=alerts)
 
     if not cfg.calibrated:
         log.warning("bearing calibration is not set: NO bearing will be published. "
@@ -437,6 +453,8 @@ async def _run(cfg, args) -> int:
             recorder.flush(timeout=10.0)     # let a capture in flight finish its sidecar
         if isinstance(transport, HttpTransport):
             await transport.close()
+        if alerts is not None and hasattr(alerts, "close"):
+            await alerts.close(1.0)
         if isinstance(transport, RecordingTransport):
             log.info("dry run: %d payloads, last %s",
                      len(transport.sent), transport.sent[-1] if transport.sent else None)

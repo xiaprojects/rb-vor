@@ -143,7 +143,7 @@ class GsReceiver:
     def __init__(self, gs_cfg, clock: Callable[[], float], settle_s: float,
                  hold_s: float, on_event: Callable[[str], None],
                  obs_sink=None, before_retry: Callable[[], bool] | None = None,
-                 recorder=None):
+                 recorder=None, alerts=None):
         from rbvor.gs import GsDemod
         self.cfg = gs_cfg
         self.clock = clock
@@ -157,6 +157,8 @@ class GsReceiver:
         #: A46: the glide slope's own RingRecorder (or None), fed this
         #: receiver's IQ and dumped on a glide-slope flag.
         self.recorder = recorder
+        #: A49: rbvor.alerts port (or None); a dead dongle raises ALERT_KEY.
+        self.alerts = alerts
         self.last_iq_ref = ""
         self.demod = GsDemod(gs_cfg.dsp)
         self.quality = LocQuality(gs_cfg.quality)
@@ -174,6 +176,8 @@ class GsReceiver:
     #: glide slope declares that it hears nothing. Six hops at the shipped
     #: 0.5 s; well clear of the 1 s window plus the filter fill after a retune.
     STARVED_S = 3.0
+    ALERT_KEY = "gs-dongle"
+    ALERT_TITLE = "Glide slope: the SDR dongle stopped delivering samples"
 
     @property
     def active(self) -> bool:
@@ -224,6 +228,8 @@ class GsReceiver:
         self._flush()
         self._enter(State.IDLE, "glide slope not selected")
         self.release = True
+        if self.alerts is not None:
+            self.alerts.clear_alert(self.ALERT_KEY)    # nothing is expected of it now
 
     def _tune(self) -> None:
         try:
@@ -256,10 +262,14 @@ class GsReceiver:
             # A45: no samples -- a dongle pulled or wedged mid-reception (the
             # A30 gap). Without this the last usable gsdev would stay on the
             # bridge as a valid marker for as long as the silence lasted.
+            # A49: the dongle is a dead one, so it is released and retried as
+            # NO_SDR (a re-plugged dongle is found again), and RB-01 is told.
             self.ddm = None
             self._consecutive_valid = 0
-            self._enter(State.NO_SIGNAL, "no samples from the glide-slope dongle")
-            self._last_good_at = now
+            self._retry_at = now + self.cfg.retry_s
+            self._enter(State.NO_SDR, "no samples from the glide-slope dongle")
+            if self.alerts is not None:
+                self.alerts.raise_alert(self.ALERT_KEY, self.ALERT_TITLE)
             self.on_event(self.reason)
             return
         if (self.state is State.NO_SIGNAL and self._last_good_at is not None
@@ -269,6 +279,8 @@ class GsReceiver:
             self.on_event(self.reason)
 
     def push(self, iq: np.ndarray, gap: bool = False) -> int:
+        if self.alerts is not None and self.channel_khz is not None:
+            self.alerts.clear_alert(self.ALERT_KEY)    # A49: samples again
         if self.state not in DECODING_STATES:
             return 0
         if self.recorder is not None and not gap:
@@ -358,7 +370,8 @@ class Controller:
                  loc_solution_sink=None, loc_obs_sink=None,
                  gs_sdr: SdrPort | None = None,
                  allocate: Callable[[], bool] | None = None,
-                 gs_solution_sink=None, gs_obs_sink=None, gs_recorder=None):
+                 gs_solution_sink=None, gs_obs_sink=None, gs_recorder=None,
+                 sdr_dead_s: float | None = None, alerts=None):
         self.cfg = cfg
         self.sdr = sdr
         self.publisher = publisher
@@ -380,6 +393,13 @@ class Controller:
         #: to let the SdrError through. The daemon sets it when the channel
         #: comes from the bridge; in bench mode nothing will free the dongle.
         self.sdr_retry_s = sdr_retry_s
+        #: A49: seconds without a single block from the nav dongle, while
+        #: decoding, before it is declared dead; None disables the check (the
+        #: tests feed observations without blocks). `alerts` is an
+        #: rbvor.alerts port, told when a dongle dies and when it is back.
+        self.sdr_dead_s = sdr_dead_s
+        self.alerts = alerts
+        self._last_block_at = 0.0
 
         self.demod = VorDemod(cfg.dsp)
         self.tracker = BearingTracker(cfg.bearing, history=cfg.quality.history)
@@ -417,7 +437,7 @@ class Controller:
                                     cfg.publish["hold_s"], self._on_gs_event,
                                     obs_sink=gs_obs_sink,
                                     before_retry=self._gs_before_retry,
-                                    recorder=gs_recorder)
+                                    recorder=gs_recorder, alerts=alerts)
             self.gs_rx.cfg_trigger = cfg.record["trigger"]
         self._gs_dedicated = False   # arrangement decided at the last tune attempt
         self._gs_want = 0            # pilot's selection on a shared receiver
@@ -476,6 +496,12 @@ class Controller:
             # (A30), and waiting must not hold what the other program wants.
             if state in (State.IDLE, State.INVALID_FREQ, State.NO_SDR):
                 self._release_sdr()
+            if state in (State.IDLE, State.INVALID_FREQ) and self.alerts is not None:
+                # A49: no channel, nothing expected of the dongle
+                self.alerts.clear_alert(self.NAV_ALERT_KEY)
+
+    NAV_ALERT_KEY = "nav-dongle"
+    NAV_ALERT_TITLE = "VOR/LOC: the SDR dongle stopped delivering samples"
 
     def _release_sdr(self) -> None:
         """Free the SDR device. Safe to call when already released."""
@@ -924,6 +950,10 @@ class Controller:
         is what guarantees that no bearing derived from station A can ever be
         published after a retune to station B (F3).
         """
+        # A49: any block, in any state or mode, proves the nav dongle alive
+        self._last_block_at = self.clock()
+        if self.alerts is not None and self.channel_khz is not None:
+            self.alerts.clear_alert(self.NAV_ALERT_KEY)
         if self.mode == "gs":
             # A40: shared receiver, glide slope selected. The glide slope
             # records into its own ring (A46), never into the nav one.
@@ -1163,7 +1193,13 @@ class Controller:
 
         if self.state is State.TUNING and now >= self._settle_at:
             self._enter(State.ACQUIRING, "settled")
+            self._last_block_at = now
             self._publish(None, 0, "acquiring")
+            return
+
+        if (self.sdr_dead_s and self.state in DECODING_STATES
+                and now - self._last_block_at >= self.sdr_dead_s):
+            self._dongle_dead(now)
             return
 
         if self.state is State.IDLE and not self._published_idle:
@@ -1177,6 +1213,28 @@ class Controller:
             self._flush()
             self._enter(State.ACQUIRING, "signal lost; re-acquiring")
             self._publish(None, 0, self.last_reason)
+
+    def _dongle_dead(self, now: float) -> None:
+        """AMENDMENT A49: the nav dongle has delivered nothing for `sdr_dead_s`
+        while decoding -- pulled, or wedged mid-reception (the A30 gap, O35).
+
+        Without this the reader loops on read errors with a dead handle and
+        the last state, `locstatus` 5 included, stays on the bridge until the
+        next retune. Now the dongle is released and retried as A30's NO_SDR,
+        so a re-plugged one is found again without a pilot action, and RB-01
+        is told through its alert API. In bench mode nothing retries: exit 3,
+        as F3.
+        """
+        reason = f"no samples from the SDR dongle for {now - self._last_block_at:.0f} s"
+        log.error("%s: releasing it", reason)
+        if self.sdr_retry_s is None:
+            raise SdrError(reason)
+        self._flush()
+        self._sdr_retry_at = now + self.sdr_retry_s
+        self._enter(State.NO_SDR, reason)             # releases the SDR
+        if self.alerts is not None:
+            self.alerts.raise_alert(self.NAV_ALERT_KEY, self.NAV_ALERT_TITLE)
+        self._publish(None, 0, reason)
 
     def _retune(self, channel_khz: int) -> None:
         """Retune sequence. The invalidation goes out BEFORE the tuner moves.

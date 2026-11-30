@@ -1,3 +1,17 @@
+## Unreleased — dead dongle detected and alerted (CLAUDE.md A49, #8) — 2026-11-29
+
+- A dongle silent for **`sdr.dead_s`** (default 5 s, 0 = off) while decoding
+  is released and retried every `sdr.retry_s` as NO_SDR (`vorstatus` /
+  `locstatus` / `gsstatus` 1), so a pulled or wedged dongle no longer leaves a
+  usable needle on the bridge, and a re-plugged one is found without a pilot
+  action. Bench mode: exit 3.
+- RB-01 gets one SDR alert per dead dongle (`POST /alert`, Type 5), cleared
+  when blocks return, on deselect, and at a clean stop. New optional keys
+  `bridge.alert_url` (`""` turns alerts off) and `bridge.alert_type`.
+  A dongle busy at tune is not alerted. Wire unchanged (RB-VOR-IF v2.4).
+- `SdrReader`: one stop event per reader thread; a handle whose thread does
+  not join in 2 s is abandoned rather than closed under a read.
+
 ## Unreleased — localizer and glide slope enabled (CLAUDE.md A48) — 2026-11-28
 
 - **`loc.enabled` and `gs.enabled` ship `true`** after flight use; the wire

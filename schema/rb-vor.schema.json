@@ -56,6 +56,18 @@
           "type": "number",
           "exclusiveMinimum": 0,
           "maximum": 30
+        },
+        "alert_url": {
+          "type": "string",
+          "pattern": "^(https?://.*)?$",
+          "description": "A49: RB-01's alert endpoint (POST /alert). Optional: absent means /alert on the host of rest_url; an empty string turns alerts off."
+        },
+        "alert_type": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 999,
+          "default": 5,
+          "description": "A49: RB-01 event type of a dead-dongle alert. Default 5, EVENT_TYPE_SYSTEM_DANGER_SDR (\"Error on the SDR receiver\")."
         }
       },
       "required": [
@@ -277,6 +289,13 @@
           "maximum": 60,
           "default": 5,
           "description": "A30: seconds between attempts on a dongle that cannot be had, usually because rb-sdr-radio holds it. Optional, so a config written before it still loads. Not used in bench mode, where that is exit 3."
+        },
+        "dead_s": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 60,
+          "default": 5,
+          "description": "A49: seconds without a single block from a dongle, while decoding, before it is declared dead: released, retried every retry_s, and an alert raised on RB-01. 0 turns the check off. Optional. In bench mode a dead dongle is exit 3."
         },
         "buffer_blocks": {
           "type": "integer",

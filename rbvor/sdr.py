@@ -695,18 +695,31 @@ class SdrReader:
             return
         if self.device is None:
             self.open()
-        self._stop.clear()
-        self._thread = threading.Thread(target=self._run, name=self.name,
-                                        daemon=True)
+        # A49: one stop event per thread. A thread left blocked in a read on a
+        # dead dongle must find ITS event set when the read returns, and never
+        # carry on reading from the device the next open() put in its place.
+        self._stop = threading.Event()
+        self._thread = threading.Thread(target=self._run, args=(self._stop,),
+                                        name=self.name, daemon=True)
         self._thread.start()
 
     def close(self) -> None:
         self._stop.set()
+        hung = False
         if self._thread is not None:
             self._thread.join(timeout=2.0)
+            hung = self._thread.is_alive()
             self._thread = None
         if self.device is not None:
-            self.device.close()
+            if hung:
+                # A49: closing librtlsdr under a read in progress can crash the
+                # process. The handle is abandoned instead; a dongle that comes
+                # back is a new USB device, and a reopen of a wedged one is
+                # refused and retried as NO_SDR.
+                log.error("SDR reader thread is stuck in a read; abandoning %s",
+                          getattr(self.device, "name", "the device"))
+            else:
+                self.device.close()
             self.device = None
         self._drain()
 
@@ -779,24 +792,28 @@ class SdrReader:
 
     # -- reader thread ----------------------------------------------------- #
 
-    def _run(self) -> None:
+    def _run(self, stop: threading.Event | None = None) -> None:
+        stop = stop or self._stop
+        device = self.device
         backoff = 0.0
-        while not self._stop.is_set():
+        while not stop.is_set():
             try:
-                block = self.device.read(self.block_samples)
+                block = device.read(self.block_samples)
+                if stop.is_set():
+                    break             # read returned after close(): not ours any more
                 backoff = 0.0
             except SdrError as e:
                 self.read_errors += 1
                 self._gap = True
                 backoff = min(max(backoff * 2, 0.1), 2.0)
                 log.warning("SDR read failed (%s); retrying in %.1f s", e, backoff)
-                self._stop.wait(backoff)
+                stop.wait(backoff)
                 continue
             except Exception as e:                   # noqa: BLE001
                 self.read_errors += 1
                 self._gap = True
                 log.error("SDR read error: %s", e)
-                self._stop.wait(0.5)
+                stop.wait(0.5)
                 continue
 
             self.blocks_read += 1
