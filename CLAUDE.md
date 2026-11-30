@@ -5,6 +5,9 @@ Normative documents: `docs/rb-vor-architecture.md` (doc A),
 `docs/RB-VOR-IF-v2.1.md` supersedes doc A §10 (A20, A21). This file records decisions,
 amendments and **corrected hypotheses**. Superseded statements are struck
 through, never deleted — the correction history is part of the deliverable.
+`docs/development-process.md` is how every change goes to GitHub: issue
+first, then one commit per step, field check against an independent truth,
+deploy from a tag.
 
 ---
 
