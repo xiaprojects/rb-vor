@@ -1300,6 +1300,60 @@ the F8 lesson), the TACAN odd-tenth rows in RB-01's list that now tune a
 localizer (O29), and the synthetic validity thresholds (O27). The flight log
 of that flight, analysed like F8, would close O23/O32.
 
+### A49 — a dead dongle is detected, released, retried, and alerted on RB-01 (2026-11-29)
+Asked for by Stefano. Closes O35, the A30 gap A45 left open on the nav side:
+a dongle pulled or wedged mid-reception made `SdrReader._run` loop on read
+errors with the dead handle, the controller kept its last state, and a usable
+`vorstatus` / `locstatus` stayed on the bridge until the next retune.
+
+**Detection is by silence, not by error.** `rtlsdr_read_sync` waits with no
+timeout, so a wedged dongle may never raise at all; a pulled one raises
+repeatedly. Both show as "no block". The controller stamps every block in
+`push()` (any state, any mode); in a decoding state, `sdr.dead_s` (default 5,
+0 = off) without one is a dead dongle: flush, NO_SDR (`vorstatus` 1), SDR
+released, retried every `sdr.retry_s` as A30. So a re-plugged dongle is found
+without a pilot action. The A45 glide-slope check (3 s) now enters NO_SDR
+instead of NO_SIGNAL, for the same recovery; its wire result is unchanged
+(`gsstatus` 1, `gsdev` 0). Bench mode: exit 3 (F3). The `Controller`
+parameter `sdr_dead_s` defaults to None, because the existing tests feed
+observations without blocks; the daemon sets it whenever the dongle is live.
+
+**The alert** (`rbvor/alerts.py`): RB-01's `POST /alert` (roastbeef
+`handleAlertPost`), `{"Type": 5, "Title": …, "Active": true}` → `{"Id": n}`,
+cleared with `{"Id": n, "Active": false}`. Type 5 is
+`EVENT_TYPE_SYSTEM_DANGER_SDR`, "Error on the SDR receiver", which RB-01 uses
+for its own SDR faults. Two keys, `nav-dongle` and `gs-dongle`. The controller
+only states what it wants (`raise_alert` / `clear_alert`, idempotent, never
+blocking); one worker task reconciles with RB-01 and retries every 5 s while
+it does not answer. Raised once per condition (not per retry), cleared at the
+first block from that dongle, on deselecting the channel (nothing is expected
+of the dongle then), and at a clean stop (a stopped daemon cannot tell when it
+ends). A 404 on the clear counts as cleared (RB-01 restarted). Only when the
+channel comes from the bridge; `--dry-run` logs instead of posting.
+Config: `bridge.alert_url` (absent: `/alert` on the `rest_url` host; `""`
+turns alerts off), `bridge.alert_type` (default 5), `sdr.dead_s`.
+**Not alerted:** a dongle refused at tune (A30: busy with the radio is normal
+use).
+
+**Found on the way, `SdrReader`:** `start()` cleared the one shared stop
+event, so a thread still blocked in a read on the old handle would wake up and
+carry on reading the *new* device beside the new thread. Each thread now has
+its own event and drops a block that returns after its stop. And `close()` no
+longer closes a device whose reader thread did not join in 2 s: closing
+librtlsdr under a read in progress can crash the process, so the handle is
+abandoned and the reopen is refused and retried as NO_SDR. Cost: `close()`
+can block the event loop for those 2 s, once.
+
+Tests: `tests/test_dead_dongle.py` (14): pulled, unplugged then re-plugged,
+wedged (reopen succeeds, still silent: one alert, kept), off by default, bench
+exit 3, busy-at-tune not alerted, deselect clears, dedicated GS dongle dies
+and recovers while the localizer stays usable, the stuck reader thread, and
+`RestAlerts` against a stand-in for `handleAlertPost` (raise once, clear by
+Id, retry while down, 404, close clears). Suite 1135 collected, 1135 passed;
+ruff clean. **Not run** on a dongle, a Pi or against the real RB-01; in
+particular what pyrtlsdr does on a real unplug (raise vs hang) is not measured
+— the silence check covers both.
+
 ---
 
 ## Decisions (continued)
