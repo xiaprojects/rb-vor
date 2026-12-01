@@ -569,6 +569,41 @@ def open_device(cfg: dict, order: tuple[str, ...] | None = None):
     raise SdrError("no usable SDR backend tried. " + "; ".join(errors))
 
 
+class _ReaderRun:
+    """One per reader thread (A49, A50): its stop event and who closes its device.
+
+    `close()` waits 2 s for the thread. If the thread is still inside a read,
+    closing librtlsdr under it can crash the process (A49), so `close()` marks
+    the run `orphaned` and the thread closes the device itself the moment its
+    read returns. Before A50 the handle was simply dropped: still open, still
+    referenced, so the dongle stayed claimed until the process exited, and the
+    other program sharing it (rb-sdr-radio) could never have it. The lock makes
+    "the thread has exited" and "close() orphaned it" one decision, so the
+    device is closed exactly once, by whichever side is last.
+    """
+
+    __slots__ = ("stop", "lock", "device", "exited", "orphaned")
+
+    def __init__(self, device):
+        self.stop = threading.Event()
+        self.lock = threading.Lock()
+        self.device = device
+        self.exited = False
+        self.orphaned = False
+
+
+def _close_device(device, how: str = "") -> None:
+    """Close a backend device and say so: the journal is the only evidence
+    that rb-vor let go of a dongle another program is waiting for (A50)."""
+    name = getattr(device, "name", "the device")
+    try:
+        device.close()
+    except Exception as e:                           # noqa: BLE001
+        log.warning("SDR release of %s failed: %s", name, e)
+        return
+    log.info("SDR released: %s%s", name, how)
+
+
 class SdrReader:
     """Threaded reader implementing `controller.SdrPort`.
 
@@ -600,6 +635,7 @@ class SdrReader:
         self._q: queue.Queue = queue.Queue(maxsize=cfg_sdr["buffer_blocks"])
         self._thread: threading.Thread | None = None
         self._stop = threading.Event()
+        self._run_ctl: _ReaderRun | None = None
         self._gap = False
         self.nav_hz: int | None = None
         self.overruns = 0
@@ -698,29 +734,41 @@ class SdrReader:
         # A49: one stop event per thread. A thread left blocked in a read on a
         # dead dongle must find ITS event set when the read returns, and never
         # carry on reading from the device the next open() put in its place.
-        self._stop = threading.Event()
-        self._thread = threading.Thread(target=self._run, args=(self._stop,),
+        self._run_ctl = _ReaderRun(self.device)
+        self._stop = self._run_ctl.stop
+        self._thread = threading.Thread(target=self._run, args=(self._run_ctl,),
                                         name=self.name, daemon=True)
         self._thread.start()
 
     def close(self) -> None:
+        """Release the dongle. Idempotent.
+
+        A50: the device is always closed -- here, or by the reader thread the
+        moment a read that outlived the 2 s join returns. Never dropped open.
+        """
         self._stop.set()
-        hung = False
+        run, self._run_ctl = self._run_ctl, None
         if self._thread is not None:
             self._thread.join(timeout=2.0)
-            hung = self._thread.is_alive()
             self._thread = None
-        if self.device is not None:
-            if hung:
-                # A49: closing librtlsdr under a read in progress can crash the
-                # process. The handle is abandoned instead; a dongle that comes
-                # back is a new USB device, and a reopen of a wedged one is
-                # refused and retried as NO_SDR.
-                log.error("SDR reader thread is stuck in a read; abandoning %s",
-                          getattr(self.device, "name", "the device"))
+        device, self.device = self.device, None
+        # the AGC remembers which device it was built for; that reference
+        # must not outlive the release (A50)
+        self._agc_device = None
+        if device is not None:
+            late = False
+            if run is not None and run.device is device:
+                with run.lock:
+                    if not run.exited:
+                        run.orphaned = late = True
+            if late:
+                # A49: closing librtlsdr under a read in progress can crash
+                # the process, so the reader thread closes it on its way out
+                log.error("SDR reader thread is stuck in a read; %s will be "
+                          "released when the read returns",
+                          getattr(device, "name", "the device"))
             else:
-                self.device.close()
-            self.device = None
+                _close_device(device)
         self._drain()
 
     # -- SdrPort ----------------------------------------------------------- #
@@ -792,9 +840,18 @@ class SdrReader:
 
     # -- reader thread ----------------------------------------------------- #
 
-    def _run(self, stop: threading.Event | None = None) -> None:
-        stop = stop or self._stop
-        device = self.device
+    def _run(self, run: _ReaderRun | None = None) -> None:
+        run = run or _ReaderRun(self.device)
+        try:
+            self._read_loop(run.stop, run.device)
+        finally:
+            with run.lock:
+                run.exited = True
+                orphaned = run.orphaned
+            if orphaned:
+                _close_device(run.device, " (after its read returned)")
+
+    def _read_loop(self, stop: threading.Event, device) -> None:
         backoff = 0.0
         while not stop.is_set():
             try:

@@ -342,6 +342,7 @@ async def _run(cfg, args) -> int:
     async def ticker() -> None:
         last = ""
         last_status_print = 0.0
+        last_line = ""
         while not stop.is_set():
             controller.tick()
             status = f"{controller.state}: {controller.last_reason}"
@@ -349,10 +350,15 @@ async def _run(cfg, args) -> int:
                 log.info("%s", status)
                 sd.status(status)
                 last = status
-            # periodic one-line dashboard, on by default; --quiet turns it off
+            # one-line dashboard, on by default; --quiet turns it off. At most
+            # once per --status-every, and only when the line has changed: an
+            # idle receiver prints one line, not one every 2 s (A50).
             now = loop.time()
             if not args.quiet and now - last_status_print >= args.status_every:
-                print(_status_line(), flush=True)
+                line = _status_line()
+                if line != last_line:
+                    print(line, flush=True)
+                    last_line = line
                 last_status_print = now
             await asyncio.sleep(0.1)
 
@@ -361,6 +367,7 @@ async def _run(cfg, args) -> int:
     if live:
         async def pump() -> None:
             last_report = loop.time()
+            last_stats = None
             while not stop.is_set():
                 got = False
                 for block, gap in sdr.blocks():
@@ -373,9 +380,13 @@ async def _run(cfg, args) -> int:
                         controller.push_gs(block, gap=gap)
                         got = True
                 if loop.time() - last_report >= 30.0:
-                    log.info("sdr %s", sdr.stats)
-                    if gs_reader is not None:
-                        log.info("sdr gs %s", gs_reader.stats)
+                    # A50: only on change; an idle reader's counters do not move
+                    stats = (sdr.stats, gs_reader.stats if gs_reader is not None else None)
+                    if stats != last_stats:
+                        log.info("sdr %s", stats[0])
+                        if stats[1] is not None:
+                            log.info("sdr gs %s", stats[1])
+                        last_stats = stats
                     last_report = loop.time()
                 await asyncio.sleep(0.0 if got else 0.02)
         spawn(pump(), "pump")

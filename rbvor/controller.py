@@ -202,7 +202,7 @@ class GsReceiver:
                 try:
                     self.port.close()
                 except Exception as e:               # noqa: BLE001
-                    log.debug("GS SDR release: %s", e)
+                    log.warning("GS SDR release failed: %s", e)
 
     def start(self, gs_khz: int, port: SdrPort, release: bool) -> None:
         """Retune to a glide-path channel: TUNING and flush before the payload
@@ -508,7 +508,8 @@ class Controller:
         try:
             self.sdr.close()
         except Exception as e:                       # noqa: BLE001
-            log.debug("SDR release: %s", e)
+            # A50: a release that fails leaves the dongle claimed; say so
+            log.warning("SDR release failed: %s", e)
 
     #: map the internal state machine to the published vorstatus code.
     _STATUS_CODE = {

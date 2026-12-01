@@ -1,3 +1,15 @@
+## Unreleased — VOR OFF frees the dongle again; quiet idle console (CLAUDE.md A50, #9) — 2026-12-01
+
+- **Fix:** a dongle whose reader thread was still in a read when the receiver
+  was switched off (`vorfreq` 0) was left open for the life of the process
+  (A49's "abandon"), so rb-sdr-radio could never have it. The reader thread
+  now closes it the moment that read returns; otherwise `close()` does.
+- Every release is logged: `SDR released: <device>`; a failed release is a
+  warning (was debug).
+- The console dashboard prints only when its line changes (still at most once
+  per `--status-every`), and the 30 s `sdr {...}` journal line only when the
+  counters move: an idle daemon prints one line, not one every 2 s.
+
 ## Unreleased — dead dongle detected and alerted (CLAUDE.md A49, #8) — 2026-11-29
 
 - A dongle silent for **`sdr.dead_s`** (default 5 s, 0 = off) while decoding
@@ -9,8 +21,9 @@
   when blocks return, on deselect, and at a clean stop. New optional keys
   `bridge.alert_url` (`""` turns alerts off) and `bridge.alert_type`.
   A dongle busy at tune is not alerted. Wire unchanged (RB-VOR-IF v2.4).
-- `SdrReader`: one stop event per reader thread; a handle whose thread does
-  not join in 2 s is abandoned rather than closed under a read.
+- `SdrReader`: one stop event per reader thread; ~~a handle whose thread does
+  not join in 2 s is abandoned rather than closed under a read~~ (A50: closed
+  by the thread when the read returns).
 
 ## Unreleased — localizer and glide slope enabled (CLAUDE.md A48) — 2026-11-28
 
