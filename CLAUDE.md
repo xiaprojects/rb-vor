@@ -1338,10 +1338,12 @@ use).
 **Found on the way, `SdrReader`:** `start()` cleared the one shared stop
 event, so a thread still blocked in a read on the old handle would wake up and
 carry on reading the *new* device beside the new thread. Each thread now has
-its own event and drops a block that returns after its stop. And `close()` no
+its own event and drops a block that returns after its stop. ~~And `close()` no
 longer closes a device whose reader thread did not join in 2 s: closing
 librtlsdr under a read in progress can crash the process, so the handle is
-abandoned and the reopen is refused and retried as NO_SDR. Cost: `close()`
+abandoned and the reopen is refused and retried as NO_SDR.~~ **Superseded by
+A50:** "abandoned" meant open for the life of the process. It is still never
+closed under a read; the thread closes it when the read returns. Cost: `close()`
 can block the event loop for those 2 s, once.
 
 Tests: `tests/test_dead_dongle.py` (14): pulled, unplugged then re-plugged,
@@ -1353,6 +1355,57 @@ Id, retry while down, 404, close clears). Suite 1135 collected, 1135 passed;
 ruff clean. **Not run** on a dongle, a Pi or against the real RB-01; in
 particular what pyrtlsdr does on a real unplug (raise vs hang) is not measured
 — the silence check covers both.
+
+### A50 — VOR OFF must free the dongle; the console prints on change only (2026-12-01, #9)
+Stefano, bench and aircraft: **1) SDR free, 2) VOR engaged, 3) VOR OFF,
+4) SDR not free.** And the dashboard line repeated every 2 s while off.
+
+**Checked first, and not the cause.** RB-01 turns the VOR off with
+`vorfreq: 0` (`addons/js/vor.js`), i.e. INVALID_FREQ, and `Controller._enter`
+releases on it. Driven through the real `_run()` against the mock bridge with
+a device that records open/close, `close()` was reached in every arrangement
+tried: VOR, localizer, glide slope selected on the shared dongle, two listed
+dongles with the glide slope on its own (both closed). pyrtlsdr 0.5.1's
+`RtlSdr.close()` does call `rtlsdr_close`. And the field shows it working
+**before A49**: 2026-11-21 15:30:57 rb-vor INVALID_FREQ, 15:31:00
+rb-sdr-radio opened the same dongle (61935323).
+
+**The hole A49 opened.** `SdrReader.close()` joins the reader thread for 2 s;
+if the thread was still inside a read it *abandoned* the handle
+(`self.device = None`, no close). The thread's local and `_agc_device` still
+referenced the device, so not even pyrtlsdr's `__del__` could run: the dongle
+stayed claimed until the process exited. Before A49 it was closed after the
+2 s whatever happened. **Not reproduced on hardware**: what makes a read on
+the Pi outlast 2 s (a 65536-sample read is 64 ms) is not known. It is the one
+path in the code where OFF leaves the dongle held, and it is new since the
+release last worked in the field.
+
+Changed, `rbvor/sdr.py`:
+- one `_ReaderRun` per thread (stop event, device, lock). `close()` closes the
+  device if the thread has exited; otherwise it marks the run orphaned and
+  **the thread closes the device the moment its read returns**. A49's safety
+  (never close librtlsdr under a read) holds, the lock makes it exactly one
+  close, and a late read never touches a device opened after it.
+- `close()` drops `_agc_device` too.
+- every release is in the journal: `SDR released: <device>` (with
+  `(after its read returned)` in the late case). A failed release is a warning
+  in `controller.py`, not debug. Until now the journal could not show whether
+  rb-vor had let go.
+
+Console (`__main__.py`): the dashboard line is printed when it differs from
+the last one printed, still at most once per `--status-every`; the 30 s
+`sdr {...}` journal line when the counters move. An idle receiver prints once;
+while decoding the counters change, so the line still appears every period.
+
+Tests, `tests/test_release_on_off.py`, each confirmed failing on the old code:
+OFF through `_run()` closes the device and prints the INVALID_FREQ line once
+in ~15 periods; a read outliving the join still closes the device, once; a
+late read does not close the device opened after it; the release is logged.
+Suite 1139 passed; ruff clean; self-test PASS. **Not run** on a dongle or the
+Pi. If OFF still leaves the dongle held, the journal now decides it: no
+`SDR released` line → rb-vor never closed it; the line present → another
+program took it (`sudo fuser -v /dev/bus/usb/*/*` names the holder;
+`stx:868:0` is a Stratux serial, F8).
 
 ---
 
