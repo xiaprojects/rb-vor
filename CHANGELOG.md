@@ -1,3 +1,14 @@
+## Unreleased — tell from a capture's exit code whether it holds a fix; list the captures to remove (CLAUDE.md A51, #10) — 2026-12-07
+
+- `tools/vor_replay.py FILE --check`: decodes with the configuration's DSP
+  settings and judges every window with the daemon's own validity flags (VOR,
+  localizer or glide slope, from the sidecar frequency). Exit **0** a fix,
+  **1** no fix, **2** cannot judge; one line of output. `--min-valid N`,
+  `--config FILE`.
+- `tools/prune_captures.sh DIR`: runs the check on every `*.cu8` under DIR and
+  prints the captures with no fix plus their sidecars (`-0` for `xargs -0`).
+  Deletes nothing; a capture it cannot judge is reported, never listed.
+
 ## Unreleased — VOR OFF frees the dongle again; quiet idle console (CLAUDE.md A50, #9) — 2026-12-01
 
 - **Fix:** a dongle whose reader thread was still in a read when the receiver

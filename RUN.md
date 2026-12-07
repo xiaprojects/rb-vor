@@ -355,6 +355,34 @@ driver it appears to tune but produces nothing usable in the 108–118 MHz band 
 total silence with no error. `install.sh` detects it and warns. Follow the
 vendor's current instructions to install their `librtlsdr`, then re-run step 2.
 
+## Pruning captures
+
+Flag-triggered recording writes a capture about every second while a station is
+flagged (F8: 6.6 GB for two flights), and most of those hold nothing. To find
+the ones that can go:
+
+```bash
+tools/prune_captures.sh /var/lib/rb-vor/captures -- --config /etc/rb-vor/rb-vor.json
+```
+
+Every `*.cu8` under the folder, recursively, is replayed with
+`vor_replay.py --check`: the daemon's DSP chain and validity flags, with the
+config you give (VOR, localizer or glide slope picked from the sidecar
+frequency). A capture with **no** window the receiver would have published as
+usable is printed with its `.json` sidecar, one path per line. The script
+deletes nothing. When the list looks right:
+
+```bash
+tools/prune_captures.sh -0 /var/lib/rb-vor/captures -- --config /etc/rb-vor/rb-vor.json | xargs -0 rm -v
+```
+
+A capture that cannot be judged (no sidecar, unreadable) is reported on stderr
+and never listed. `-v` shows every verdict; `--min-valid N` after `--` asks for
+N valid windows instead of one. On the Pi, point `PYTHON` at the venv's
+interpreter (`PYTHON=/opt/addons/rb-vor/bin/python`). The judgement uses the
+thresholds of that config: a capture pruned under lowered flight-test
+thresholds (F9) really held nothing those thresholds would accept.
+
 ---
 
 ## Everyday commands
@@ -366,6 +394,8 @@ vendor's current instructions to install their `librtlsdr`, then re-run step 2.
 | Log every decoded window | add `--csv drive.csv` to any run (see "Dumping raw decode data") |
 | Inspect a capture | `python3 tools/vor_spectrum.py captures/<file>.cu8` |
 | Replay a capture | `python3 tools/vor_replay.py captures/<file>.cu8` |
+| Does a capture hold a fix? | `python3 tools/vor_replay.py captures/<file>.cu8 --check` (exit 0 fix, 1 none, 2 cannot judge) |
+| List captures with no fix | `tools/prune_captures.sh captures/` (see "Pruning captures") |
 | Test without hardware | `python3 tools/mock_bridge.py --port 8099 --script "109.4@0" &` then run with that bridge URL |
 | Start / stop service | `sudo systemctl start\|stop rb-vor` |
 | Watch logs | `journalctl -u rb-vor -f` |

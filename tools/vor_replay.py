@@ -13,8 +13,14 @@ A capture on an ILS localizer channel (odd 100 kHz digit below 112 MHz) is
 decoded by `rbvor.loc.LocDemod` instead (CLAUDE.md A33), chosen from the
 sidecar's frequency; `--navaid` overrides the choice.
 
+`--check` turns the replay into a yes/no answer for scripts: does this capture
+hold a fix? It decodes with the configuration's DSP settings and judges every
+window with the daemon's own quality flags (issue #10). Exit 0 = a fix, 1 = no
+fix, 2 = could not judge. `tools/prune_captures.sh` runs it over a folder.
+
 Examples
 --------
+    ./vor_replay.py capture.cu8 --check && echo keep             # exit code only
     ./vor_replay.py captures/capture_20260724T101530Z_109400.cu8
     ./vor_replay.py synth_loc.cu8 --csv /tmp/loc.csv          # a localizer
     ./vor_replay.py synth_cvor_137deg.cu8 --csv /tmp/obs.csv --integration 3
@@ -357,6 +363,82 @@ def replay_loc(a, meta, gs: bool = False) -> int:
     return 0
 
 
+CHECK_FIX, CHECK_NO_FIX, CHECK_ERROR = 0, 1, 2
+
+
+def check_capture(a) -> tuple[int, str]:
+    """Does the capture hold a fix? Returns (exit code, one-line verdict).
+
+    A fix is a window that passes every validity flag of the daemon: the same
+    DSP chain and the same `QualityEstimator` (VOR) or `LocQuality` (localizer,
+    glide slope), with the parameters of the configuration in use. So a capture
+    is a fix offline exactly when the receiver would have published a usable
+    status from those samples. Window settings come from the config, not from
+    `--integration` / `--hop`, for the same reason.
+
+    Anything that prevents judging (no sidecar, bad config, unreadable file)
+    is CHECK_ERROR, never CHECK_NO_FIX: a deletion script must not remove a
+    file nobody could read.
+    """
+    import dataclasses
+
+    from rbvor import config as rbconfig
+    from rbvor.bearing import radial
+    from rbvor.freqrules import gs_channels, is_loc_frequency
+    from rbvor.loc import LocQuality
+    from rbvor.quality import QualityEstimator
+
+    try:
+        cfg = rbconfig.load(a.config)
+        meta = read_sidecar(a.file)
+        if a.navaid != "auto":
+            navaid = a.navaid
+        elif int(round(meta.nav_freq_hz / 1000)) in gs_channels():
+            navaid = "gs"
+        elif is_loc_frequency(meta.nav_freq_hz / 1e6)[0]:
+            navaid = "loc"
+        else:
+            navaid = "vor"
+        front = {"fs": meta.sample_rate_hz, "offset_hz": meta.tuner_offset_hz}
+        if navaid == "vor":
+            from rbvor.dsp import VorDemod as Demod
+            dsp = dataclasses.replace(cfg.dsp, **front)
+            q = QualityEstimator(cfg.quality)
+            cal = cfg.bearing
+
+            def judge(o):
+                # q_stab is a circular std: invariant to phase_sign and offset,
+                # so an uncalibrated config judges stability the same way.
+                dp = float(np.rad2deg(o.delta_phi)) % 360.0
+                return q.update(o, radial(o.delta_phi, cal) if cal.calibrated else dp)
+        else:
+            if navaid == "gs":
+                from rbvor.gs import GsDemod as Demod
+                settings = cfg.gs
+            else:
+                from rbvor.loc import LocDemod as Demod
+                settings = cfg.loc
+            dsp = dataclasses.replace(settings.dsp, **front)
+            lq = LocQuality(settings.quality)
+
+            def judge(o):
+                return lq.update(o, o.ddm_corrected)
+
+        d = Demod(dsp)
+        obs = []
+        for blk in iq_blocks(a.file, block_samples=a.block, meta=meta):
+            obs += d.push(np.conj(blk) if a.swap_iq else blk)
+    except Exception as e:                       # noqa: BLE001 -- any failure = cannot judge
+        return CHECK_ERROR, f"ERROR  {a.file}: {type(e).__name__}: {e}"
+
+    judged = [o for o in obs[a.skip:] if not o.overrun]
+    valid = sum(not judge(o).flagged for o in judged)
+    code = CHECK_FIX if judged and valid >= a.min_valid else CHECK_NO_FIX
+    word = "FIX   " if code == CHECK_FIX else "NOFIX "
+    return code, (f"{word} {valid:4d}/{len(judged):<4d} valid  {navaid:3s} "
+                  f"{meta.nav_freq_hz / 1e6:.3f} MHz  {a.file}")
+
+
 def circ_mean_deg(x: np.ndarray) -> float:
     return float(np.rad2deg(np.angle(np.mean(np.exp(1j * np.deg2rad(x))))) % 360.0)
 
@@ -408,7 +490,24 @@ def main(argv=None) -> int:
     ap.add_argument("--loc-integration", type=float, default=1.0,
                     help="localizer window, s (whole 1/30 s)")
     ap.add_argument("--loc-hop", type=float, default=0.5)
+    ap.add_argument("--check", action="store_true",
+                    help="exit 0 if the capture holds a fix (a window passing every "
+                         "validity flag of the daemon), 1 if not, 2 if it cannot be "
+                         "judged; prints one line. Uses the config's DSP and quality "
+                         "settings (issue #10)")
+    ap.add_argument("--min-valid", type=int, default=1,
+                    help="--check: valid windows needed to call it a fix (default 1)")
+    ap.add_argument("--config", type=Path, default=None,
+                    help="--check: configuration to judge with (default: the "
+                         "daemon's search path)")
     a = ap.parse_args(argv)
+
+    if a.check:
+        if a.min_valid < 1:
+            ap.error("--min-valid must be at least 1")
+        code, line = check_capture(a)
+        print(line, file=sys.stderr if code == CHECK_ERROR else sys.stdout)
+        return code
 
     meta = read_sidecar(a.file)
     if (meta.synthetic is not None and "carrier_at" not in meta.synthetic
