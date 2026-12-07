@@ -1407,6 +1407,42 @@ Pi. If OFF still leaves the dongle held, the journal now decides it: no
 program took it (`sudo fuser -v /dev/bus/usb/*/*` names the holder;
 `stx:868:0` is a Stratux serial, F8).
 
+### A51 — a capture's exit code says whether it holds a fix (2026-12-07, #10)
+Asked for by Stefano: which script tells, by return code, whether a `.cu8`
+contains a fix. None did: `vor_replay.py` exited 0 on any capture long
+enough to decode, noise included, and never ran a validity flag.
+
+`vor_replay.py FILE --check`: exit **0** = at least `--min-valid` (1)
+windows pass every flag, **1** = none (a capture too short to judge is
+none), **2** = cannot judge (no sidecar, unreadable, bad config). Exit 2
+is never folded into 1, so a deletion script cannot remove a file nobody read.
+**The judgement is the daemon's**: `config.load()` (`--config`, else the
+search path), its `dsp` / `loc.dsp` / `gs.dsp` with the sidecar's fs and
+offset, and `QualityEstimator` / `LocQuality` with that config's quality
+block. VOR, localizer or glide slope comes from the sidecar frequency, as
+`--navaid auto`. `--integration` / `--hop` are ignored: a different window
+would not be the receiver's verdict. An uncalibrated config still judges:
+`q_stab` is a circular std, invariant to sign and offset.
+
+Consequence worth knowing: **the verdict follows the thresholds in force**.
+Under F9's flight-test `flag_am_threshold` 0.17, the 31 PRU captures of
+2026-11-28 12:01:27–12:02:01, all flagged in flight (0.35), read FIX.
+
+`tools/prune_captures.sh DIR [-- options]` lists the captures with no fix
+and their sidecars (`-0` for `xargs -0`), reports unjudged files on stderr,
+and deletes nothing. Over `../roastbeef/test-data/20261128` (173 captures,
+6.9 GB, 9 min 47 s on the desktop): 31 FIX, all PRU morning; 142 NOFIX: every
+110.80 (26) and 114.40 (57) capture, and 59 at 109.40. That matches F8's
+reading of the same flight. Not run on the Pi.
+
+Tests, `tests/test_replay_check.py` (14): synthetic VOR / localizer / glide
+slope are a fix; cu8 noise on each channel type is not; a strict config
+turns the same capture into no fix; no sidecar and a bad config are 2;
+the script lists exactly the no-fix capture and its sidecar in a nested
+tree, reports the orphan, and `-0` separates with NUL. That last one failed
+first: a bash variable cannot hold a NUL, so the first version printed the
+paths joined together.
+
 ---
 
 ## Decisions (continued)
