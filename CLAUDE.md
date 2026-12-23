@@ -8,6 +8,9 @@ through, never deleted — the correction history is part of the deliverable.
 `docs/development-process.md` is how every change goes to GitHub: issue
 first, then one commit per step, field check against an independent truth,
 deploy from a tag.
+Project skills in `.claude/skills/`: `rb-vor-change` (that process, operationally),
+`rb-vor-flight-analysis` (field data against GPS), `rb-vor-fingerprint` (prove the
+decode path did not move).
 
 ---
 
@@ -2123,7 +2126,49 @@ settled default):**
 
 `tests/test_config.py` pins the new shipped calibration and estimator.
 Suite 1121 passed; ruff clean; self-test PASS (station offset −0.24°).
-**Not run:** anything on the Pi or in the air with these settings.
+~~**Not run:** anything on the Pi or in the air with these settings.~~ **Flown
+2026-12-06 — see F10:** the harmonic estimator and −1 / +0.368 decoded three
+more stations live, through retunes.
+
+### F10 — flight 2026-12-06: the decoder was right; the "inverted" needle was the RB-01 plate (recorded 2026-12-08)
+Data: `../roastbeef/test-data/20261206/` (five flight logs, one per boot;
+journal `20261206.txt`). Config: F9's flight-test settings (harmonic, −1 /
++0.368). Stefano reported that some VORs worked "but the direction shall be
+inverted". Every published `vorradial` (bridgefloat) was compared with the
+magnetic radial computed from GPS (declinations from roastbeef `vor.js`):
+
+| station | range / alt | GPS radial | published − GPS | sd | sd if mirrored |
+|---|---|---|---|---|---|
+| FOL 115.75 | 17–18 nm, 5300 ft | 155–158° | +0.1° | 0.4° | 2.0° |
+| RIM 116.20 | 17 nm, 5300 ft | 256–261° | +0.2° | 1.9° | 3.7° |
+| CHI 114.10 | 1.9–7.6 nm, 2000 ft | **168° → 14°** | +1.4° | 1.3° | **82°** |
+
+CHI settles it: passing 2 nm from the station swept the radial by 154°, and
+the published value followed it the whole way (167/167, 138/140, 101/103,
+75/78, 14/14). A mirrored decoder moves the opposite way, and a TO/FROM
+confusion would be 180° off. **rb-vor is not to be inverted.** The
+calibration now holds on five stations (CMP, PRU, FOL, RIM, CHI), and the
+harmonic estimator (D7) worked live through acquisition and retunes, which was
+the remaining condition of its gate. CEV 113.60 never decoded (NO_SIGNAL). The
+afternoon PRU leg has no `vor*` keys in its flight log, and the Pi clock was the
+fake 04-13 one (A24).
+
+**The cause was in roastbeef.** `web/RB-01/addons/js/vor.js` passed the
+radial itself as the HSI course angle. That drew it mirrored left–right,
+ignored the aircraft's track, and mixed a magnetic radial with the true-track
+card. Before F8, rb-vor published the mirrored bearing, so the two errors
+cancelled. That only worked because the 11-28 CMP leg was flown on a track of
+4–8°. A simulation running RB-01's real `hsiUpdate` gave a worst error of 178.7°
+across 3456 radial × track × FROM/TO cases for the old plate, and 0.000° for the
+fix. Fixed in roastbeef **#212** (`8b97b76f`): course = radial + magvar
+(FROM) or its reciprocal (TO), drawn as track − course; the localizer arrow
+also gains the magvar (~4°). Worth knowing: the plate's `vorto` is named
+backwards (1 = FROM).
+
+Lesson, beyond F8's: **judge the published value, not the display.** Two
+compensating errors in different repositories looked like a working system
+for two weeks. Nothing changes in rb-vor. **Not run:** a flight with the fixed
+plate tracking a radial both TO and FROM.
 
 ---
 
