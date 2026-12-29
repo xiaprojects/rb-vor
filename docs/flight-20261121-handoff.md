@@ -1,6 +1,6 @@
 # Flight 2026-11-21: hand-off from the roastbeef session
 
-Analysis of the I-RVDX logs from 2026-11-21 (2 flights, 2 ground runs). VOR decoding
+Analysis of the test aircraft logs from 2026-11-21 (2 flights, 2 ground runs). VOR decoding
 itself was not analysed on the roastbeef side; this note lists what the stratux/journal
 side shows that matters to rb-vor, plus pointers to the raw data.
 

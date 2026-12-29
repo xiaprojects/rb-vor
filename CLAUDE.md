@@ -538,7 +538,7 @@ to check its API; on a Pi with the stock driver it would have been a crash in
 the aircraft.
 
 ### A28 — the aircraft's VOR dongle is an FC0012, and every convention here was measured on an R820T (2026-09-29)
-Stefano, after F6: **index 0 = FC0012 = VOR antenna; index 1 = R820T2 =
+The owner, after F6: **index 0 = FC0012 = VOR antenna; index 1 = R820T2 =
 1090 MHz**. That single fact overturns two conclusions and explains why the
 allocation is the way it is — the FC0012 tops out at 948.6 MHz and physically
 cannot do 1090, so the only 1090-capable tuner went to ADS-B and the VOR
@@ -650,7 +650,7 @@ config carries the flight calibration (see D8).
 ### A29 — the bridge link is lost only when the socket is; no WebSocket ping (2026-10-31)
 Seen on the console against the real RB-01:
 `bridge connection lost: sent 1011 (internal error) keepalive ping timeout; no
-close frame received`. Stefano: **RB-01 has no ping/pong and echoes nothing.**
+close frame received`. The owner: **RB-01 has no ping/pong and echoes nothing.**
 `BridgeClient` called `websockets.connect(url)` with the library defaults, i.e.
 a ping every 20 s and a 20 s pong deadline — so a healthy link was torn down on
 a timer. ~~Doc A §10.1 / IF v2.2 §2: "sends no WS frames except protocol
@@ -1189,7 +1189,7 @@ gap** (O35): the same check there changes the VOR/LOC state machine the G0
 fingerprints pin, which this work was not to touch.
 
 ### A46 — the glide slope records its own IQ (2026-11-14)
-Asked for by Stefano. A44 kept IQ recording nav-only, so a glide-slope flag
+Asked for by the owner. A44 kept IQ recording nav-only, so a glide-slope flag
 wrote nothing, and on one dongle with GS selected nothing was recorded at all.
 
 `GsReceiver` takes an optional `recorder`: a **second** `RingRecorder`, built
@@ -1210,7 +1210,7 @@ and both can write at once. On one dongle only one ring fills at a time. O18
 ring after a retune. Suite 1085 passed; ruff clean. Not run on a Pi.
 
 ### A47 — automatic gain within a configured range (2026-11-20)
-Asked for by Stefano after F7. Optional `sdr.auto_gain` (`enabled`, `min_db`,
+Asked for by the owner after F7. Optional `sdr.auto_gain` (`enabled`, `min_db`,
 `max_db`, tuning keys with defaults in `rbvor/gainctl.py`), also allowed per
 tuner in `tuner_profiles` (replacing the block's as a whole: an FC0012's
 ladder is not an R820T's). **Shipped disabled** (pinned by
@@ -1270,7 +1270,7 @@ a Pi or in the air** — the model's FM levels and LNA are assumed. Suite 1121
 passed (1085 + 36 in `tests/test_gainctl.py`); ruff clean.
 
 ### A48 — localizer and glide slope ship enabled (2026-11-28)
-Stefano, after flying them: **LOC and GS "working very well" in flight.**
+The owner, after flying them: **LOC and GS "working very well" in flight.**
 `loc.enabled`, `gs.enabled` and `record.enabled` were already `true` in the
 committed config (since `2cb8d0f`, Q9) while three tests pinned them off, so
 HEAD failed 48 tests. This makes the config the decision and the tests follow it.
@@ -1304,7 +1304,7 @@ localizer (O29), and the synthetic validity thresholds (O27). The flight log
 of that flight, analysed like F8, would close O23/O32.
 
 ### A49 — a dead dongle is detected, released, retried, and alerted on RB-01 (2026-11-29)
-Asked for by Stefano. Closes O35, the A30 gap A45 left open on the nav side:
+Asked for by the owner. Closes O35, the A30 gap A45 left open on the nav side:
 a dongle pulled or wedged mid-reception made `SdrReader._run` loop on read
 errors with the dead handle, the controller kept its last state, and a usable
 `vorstatus` / `locstatus` stayed on the bridge until the next retune.
@@ -1360,7 +1360,7 @@ particular what pyrtlsdr does on a real unplug (raise vs hang) is not measured
 — the silence check covers both.
 
 ### A50 — VOR OFF must free the dongle; the console prints on change only (2026-12-01, #9)
-Stefano, bench and aircraft: **1) SDR free, 2) VOR engaged, 3) VOR OFF,
+The owner, bench and aircraft: **1) SDR free, 2) VOR engaged, 3) VOR OFF,
 4) SDR not free.** And the dashboard line repeated every 2 s while off.
 
 **Checked first, and not the cause.** RB-01 turns the VOR off with
@@ -1411,7 +1411,7 @@ program took it (`sudo fuser -v /dev/bus/usb/*/*` names the holder;
 `stx:868:0` is a Stratux serial, F8).
 
 ### A51 — a capture's exit code says whether it holds a fix (2026-12-07, #10)
-Asked for by Stefano: which script tells, by return code, whether a `.cu8`
+Asked for by the owner: which script tells, by return code, whether a `.cu8`
 contains a fix. None did: `vor_replay.py` exited 0 on any capture long
 enough to decode, noise included, and never ran a validity flag.
 
@@ -1878,7 +1878,7 @@ of note: `vor_capture.sh` reads GPS from `http://localhost/getSituation`
 (114.4, 109.4, 111.8, 114.7, 115.2) at 3 s each.
 
 ### F6 — first flight log, LIRZ, 2026-09-27: the receiver was correct and heard nothing
-`/home/stefano/roastbeef/test-data/flightlog-20260927175640.0159.sqlite`,
+`~/roastbeef/test-data/flightlog-20260927175640.0159.sqlite`,
 table `bridgefloat` (18,649 rows, 14 min 20 s). **The first real flight
 evidence in the project.** The daemon tuned 109.400 at t=34 s, walked
 TUNING → ACQUIRING in 0.3 s, dropped to NO_SIGNAL at t=38.7 s and stayed
@@ -2109,7 +2109,7 @@ through the real `QualityEstimator`: 0.35 → 42 valid windows, 2.6° RMS;
 AM 0.05 the raw windows are noise (0.03–0.05: 59° RMS) and only the
 stability flag protects, so 0.17 is the floor.
 
-**Changed for the next flight, at Stefano's request (a flight test, not a
+**Changed for the next flight, at the owner's request (a flight test, not a
 settled default):**
 - `loc.quality.flag_snr_db` 26 → **12**, `loc.quality.flag_sdm` 0.20 →
   **0** (off). Below 18.8 dB nothing near the course was measured: watch for
@@ -2133,7 +2133,7 @@ more stations live, through retunes.
 ### F10 — flight 2026-12-06: the decoder was right; the "inverted" needle was the RB-01 plate (recorded 2026-12-08)
 Data: `../roastbeef/test-data/20261206/` (five flight logs, one per boot;
 journal `20261206.txt`). Config: F9's flight-test settings (harmonic, −1 /
-+0.368). Stefano reported that some VORs worked "but the direction shall be
++0.368). The owner reported that some VORs worked "but the direction shall be
 inverted". Every published `vorradial` (bridgefloat) was compared with the
 magnetic radial computed from GPS (declinations from roastbeef `vor.js`):
 
@@ -2172,7 +2172,7 @@ plate tracking a radial both TO and FROM.
 
 ---
 
-## Open questions to Stefano ~~(block M7 only)~~
+## Open questions to the owner ~~(block M7 only)~~
 
 | Q | Question | Interim default in code |
 |---|---|---|

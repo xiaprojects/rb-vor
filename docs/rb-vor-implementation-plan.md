@@ -30,7 +30,7 @@ M0 skeleton ──┬── M1 freqrules ─────────────
                                                               M10 field campaign ─┘
 ```
 
-| M | Name | Blocks on Stefano? | Artifact |
+| M | Name | Blocks on the owner? | Artifact |
 |---|---|---|---|
 | M0 | Repo skeleton | no | tree + CI + `CLAUDE.md` |
 | M1 | Frequency rules | no | `freqrules.py` |

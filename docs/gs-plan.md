@@ -366,7 +366,7 @@ slope is NO_SDR and the localizer carries on. The receiver does **not** fall
 back to sharing the NAV dongle in that case: allocation by presence is
 predictable, allocation by who-got-there-first is not, and a mode that
 changes with the radio's on/off switch would be untestable from the plate.
-Measure nothing here; it is a decision. If Stefano wants the fallback, it is
+Measure nothing here; it is a decision. If the owner wants the fallback, it is
 Q10.
 
 `python3 -m rbvor --devices` prints index, serial, tuner and the allocation
@@ -528,7 +528,7 @@ send `gsselect`, and the GET of A31 returning it).
 Each ends with the full suite green (`python -m pytest`, deps from
 `requirements.txt` in a venv under `~/.cache`, not `/tmp`; A32) and
 `ruff check .` clean. Nothing is committed or deployed by the implementing
-session: Stefano reviews the working tree.
+session: the owner reviews the working tree.
 
 **G0. Baseline.** `git status` and `git log` first (D8). The localizer is
 committed (`2cb8d0f`). At revision time the tree also held uncommitted
@@ -628,7 +628,7 @@ disturb the rest.
 false paths exist; a localizer may have no glide path.
 
 **H3. Dongle ownership.** `main/sdr.go` `configDevices()` gives untagged
-dongles to any Stratux band that lacks one. Decide with Stefano (Q11) how
+dongles to any Stratux band that lacks one. Decide with the owner (Q11) how
 the NAV, GS and radio dongles are kept out of that: the proposal is a
 reserved serial prefix that pass 2 skips, written by the same `rtl_eeprom`
 step that names them for `sdr.devices`. Also note the cap of 3 in
@@ -691,7 +691,7 @@ the shipped config and a test pins it.
   false glide paths (stated, not solved); the killed daemon's stale
   `gsstatus` (extends O25); Stratux taking an untagged dongle.
 
-## 11. Questions for Stefano
+## 11. Questions for the owner
 
 Work proceeds on the interim default; none of these blocks phase A.
 

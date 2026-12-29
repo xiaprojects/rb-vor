@@ -264,10 +264,10 @@ localiser" line follows `loc.enabled`.
 Each ends with the full suite green (`python -m pytest`, deps from
 `requirements.txt` in a venv under `~/.cache`, not `/tmp`, which has a quota;
 see A32) and `ruff check .` clean. Nothing is committed or deployed by the
-implementing session: Stefano reviews the working tree.
+implementing session: the owner reviews the working tree.
 
 **L0. Baseline.** `git status` and `git log` first (D8). The tree has
-uncommitted changes in ten files: they are Stefano's move to the RB-01 addon
+uncommitted changes in ten files: they are the owner's move to the RB-01 addon
 layout (`/opt/addons/rb-vor`, `/boot/firmware/rb/rb-vor.json`, log paths).
 Build on them, do not revert or reformat them. Run the suite and the
 real-capture replay and note the figures.
@@ -345,7 +345,7 @@ the shipped config and a test pins that.
   two-frequency localizer; a killed daemon's stale `locstatus` on RB-01;
   the ICAO numbers of section 5 if they could not be verified.
 
-## 11. Questions for Stefano
+## 11. Questions for the owner
 
 Work proceeds on the interim default; none of these blocks phase A.
 
