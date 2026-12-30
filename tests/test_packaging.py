@@ -29,8 +29,9 @@ def test_installer_is_syntactically_valid():
 
 def test_installer_never_runs_the_daemon_as_root():
     unit = (ROOT / "systemd" / "rb-vor.service").read_text()
-    assert re.search(r"^User=rb-vor$", unit, re.M)
-    assert "SupplementaryGroups=plugdev" in unit
+    # pi, not a dedicated user: the shared sound device belongs to it (RBP-003)
+    assert re.search(r"^User=pi$", unit, re.M)
+    assert "SupplementaryGroups=plugdev audio" in unit
     assert "NoNewPrivileges=true" in unit
 
 

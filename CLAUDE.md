@@ -1446,6 +1446,46 @@ tree, reports the orphan, and `-0` separates with NUL. That last one failed
 first: a bash variable cannot hold a NUL, so the first version printed the
 paths joined together.
 
+### A52 — listening to the VOR: the Morse identifier (2026-12-30, rb-platform RBP-003)
+The needle can be steady on the wrong station, and rb-vor gave the pilot no way to
+hear which one it is. `docs/ident-audio-plan.md` option A: the demodulator's normalised
+envelope, band-passed and played through `aplay`, on the dongle that gives the bearing.
+
+**The bearing is not touched.** `VorDemod.audio_tap` hands over a reference to an array the
+chain has finished writing; `IdentAudio.push` appends it to a bounded deque; everything
+else is in a worker thread. The state goes out in POSTs of its own over its own
+connection: inside the payload, a change of audio state would have moved the bearing's
+POSTs, and through the same transport it could have used up `max_inflight`.
+Fingerprint (A33 method, 7 cases) identical. Every payload through the controller, and the
+sample after which it goes out, identical with audio off and with a player that works,
+hangs, exits at once or is missing.
+
+**Rules decided by the maintainer:** an empty `audio.device` disables the function, as in
+rb-sdr-radio, and is what ships; the pilot switches it on and off in flight from the VOR
+page; **every change of frequency switches it off**; VOR only, not localizer or glide slope.
+Off at the request, not at the retune, so a press made for the new station during the
+debounce is kept.
+
+**`voraudio` is written by both sides.** RB-01 forwards only changes and keeps the value
+after rb-vor stops. So when the receiver switches itself off it posts `voraudio` 0, or the
+next press would change nothing (the deafness of A31); and a state read may switch the
+sound off, never on.
+
+**The service now runs as `pi`**, not as `rb-vor`. The aircraft's shared sound device is the
+dmix `mixout` in `/home/pi/.asoundrc`. ALSA creates it for one user (`ipc_perm` 0600 by
+default) and the unit hid `/home`, so a second user could neither read nor join it.
+rb-sdr-radio runs as `pi` for the same reason. Never root; the other restrictions stay
+(`ProtectHome` read-only). systemd gives `/var/log/rb-vor` to the new user at start.
+
+**Evidence that the sound is right:** the real capture `20260413T195020Z_109400`, through
+the identifier filter, reads `.--. .-. ..-`, PRU, the station tuned; tone on/off ratio 9.9.
+Judged by level against time, not by ear. `vor_replay.py FILE --wav OUT` writes what the
+pilot would hear. The two gains (identifier 5, voice 2.5) are judgement. Filter cost on the
+desktop: 1.7–1.8 % of a core, only while listening.
+
+**Not run:** a sound card, the shared device as `pi`, a Pi, a live dongle, the page in
+roastbeef. O41.
+
 ---
 
 ## Decisions (continued)

@@ -40,7 +40,7 @@ the synthetic signal.
 | Stage | Passes when |
 |---|---|
 | 1 self-test on the Pi | every line `PASS`; only the calibration may be `WARN` |
-| 3 dongle | `sudo -u rb-vor rtl_test -t` names the tuner |
+| 3 dongle | `sudo -u pi rtl_test -t` names the tuner |
 | 6 live decode, ten minutes | `TRACKING`, `overruns` 0, `read_errors` 0 |
 | 7 calibration | the radial agrees with the one computed from the chart for your position |
 | 9 service | ten minutes without a watchdog restart |

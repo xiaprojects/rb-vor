@@ -140,9 +140,8 @@
     "_note": "ILS glide slope (CLAUDE.md A39-A45; RB-VOR-IF v2.4; docs/gs-plan.md). Requires loc.enabled. Off until a real glide slope has been decoded (plan G8). Supplemental, not approach guidance. Every other gs key is optional with defaults in rbvor/config.py GS_DEFAULTS. Two dongles: list them in sdr.devices."
   },
   "audio": {
-    "enabled": false,
-    "device": "default",
+    "device": "",
     "volume": 50,
-    "_note": "Listening to the tuned VOR (rb-platform RBP-003; RB-VOR-IF v2.5; CLAUDE.md A52). enabled offers LISTEN on the bridge; the sound itself is off at every start. Off until heard on the bench. Other keys: rbvor/config.py AUDIO_DEFAULTS."
+    "_note": "Listening to the tuned VOR (rb-platform RBP-003; RB-VOR-IF v2.5; CLAUDE.md A52). Empty device = function disabled. On RB-01 with a sound card: plug:mixout, the shared device of ~/.asoundrc. With a device set the sound is still off at every start and after every change of frequency, until the pilot switches it on. Other keys: rbvor/config.py AUDIO_DEFAULTS."
   }
 }

@@ -1,6 +1,7 @@
 # Listening to the VOR: the Morse identifier
 
-Status: **plan, 2026-12-24. Nothing built.** Requirement: `rb-platform`
+Status: **option A built 2026-12-30, not yet heard on a sound card** (`CLAUDE.md` A52; the
+bridge keys are in `RB-VOR-IF-v2.5.md`, which wins over this page). Requirement: `rb-platform`
 `requirements/RBP-003-vor-ident-audio.md`. Purpose: the pilot hears the identifier and knows the
 needle is on the right station.
 

@@ -79,11 +79,11 @@ GS_DEFAULTS: dict[str, Any] = {
 }
 
 
-#: RBP-003: the `audio` block is optional for A33's reason. `enabled` offers the
-#: function on the bridge; it never means "playing".
+#: RBP-003: the `audio` block is optional for A33's reason. An empty `device` is no
+#: sound card and the function does not exist, as in rb-sdr-radio. A device offers
+#: the function on the bridge; it never means "playing".
 AUDIO_DEFAULTS: dict[str, Any] = {
-    "enabled": False,
-    "device": "default",
+    "device": "",
     "player": "aplay",
     "buffer_ms": 250,
     "retry_s": 5.0,
@@ -205,7 +205,7 @@ class Config:
 
     @property
     def audio(self) -> dict:
-        """The listening settings; disabled defaults when the block is absent."""
+        """The listening settings; no device when the block is absent."""
         return {**AUDIO_DEFAULTS, **(self.raw.get("audio") or {})}
 
     @property

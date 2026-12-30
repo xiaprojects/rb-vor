@@ -36,7 +36,7 @@ git clone https://github.com/xiaprojects/rb-vor && cd rb-vor
 sudo ./install.sh
 ```
 
-The installer creates an unprivileged `rb-vor` user, installs udev rules so the
+The installer runs the service as the unprivileged user `pi`, installs udev rules so the
 dongle is reachable without root, blacklists the DVB-T kernel driver, installs
 to `/opt/addons/rb-vor` with config in `/etc/rb-vor`, validates that config, and enables
 a `Type=notify` systemd unit with a 10 s watchdog.
@@ -71,7 +71,7 @@ the calibration is only self-consistent (open item O1).
 | Symptom | Cause | Fix |
 |---|---|---|
 | `usb_claim_interface error -6` | the kernel DVB-T driver claimed the dongle | the installer blacklists it; reboot, or `sudo rmmod dvb_usb_rtl28xxu` |
-| Device not found as `rb-vor` user | udev rule not applied | `sudo udevadm control --reload-rules && sudo udevadm trigger`, replug |
+| Device not found as the service user | udev rule not applied | `sudo udevadm control --reload-rules && sudo udevadm trigger`, replug |
 | Tunes but nothing decodes, RTL-SDR Blog V4 | stock `librtlsdr` does not drive the V4's R828D tuner | install the rtl-sdr-blog fork (§4.1) |
 | `vorstatus` stuck at 1, `vorsub` near zero | no subcarrier — wrong frequency, or a localiser | check the channel against §2.2 of the interface spec |
 | `vorstatus` never reaches 4, radial 0, measurements healthy, status line says `uncalibrated` | uncalibrated | §3 |

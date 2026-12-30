@@ -21,9 +21,9 @@ The bearing comes first, and three things keep it so (RBP-003-20, -30):
 Off means off: no player process, so another program can have the sound card.
 
 The command is `voraudio` on the bridge, which outlives this daemon. So a state read
-on connect never turns the sound on, and whenever the receiver switches itself off it
-writes `voraudio` 0 back. Without that the next press of LISTEN would change no value,
-and RB-01 forwards only changes.
+on connect never turns the sound on, and whenever the receiver switches itself off (new
+frequency, not a VOR, no dongle) it writes `voraudio` 0 back. Without that the next
+press of LISTEN would change no value, and RB-01 forwards only changes.
 """
 
 from __future__ import annotations
@@ -136,7 +136,7 @@ class IdentAudio:
         self.volume = int(max(0, min(100, value)))
 
     def off(self, reason: str) -> None:
-        """The receiver stops listening by itself: no channel, or no dongle."""
+        """The receiver stops listening by itself: a new frequency, not a VOR, no dongle."""
         if self._mode:
             log.info("listening off: %s", reason)
             self._set(OFF)

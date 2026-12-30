@@ -940,9 +940,22 @@ class Controller:
         # a retune per detent.
         if self._pending is None or self._pending[0] != ch:
             self._pending = (ch, self.clock())
+            if self.audio is not None:
+                # RBP-003: every change of frequency switches the listening off. Here
+                # and not at the retune, so that a press for the new station made
+                # during the debounce is kept.
+                self.audio.off("the frequency changed")
             # plan 6.2: a new station always starts on the localizer, whatever
             # the bridge still holds for gsselect (edge-triggered, see there)
             self._gs_want = 0
+
+    def set_audio(self, value: int, state_read: bool = False) -> None:
+        """`voraudio` arrived (RBP-003). It is for a VOR only: with a localizer, a
+        glide slope or nothing selected it is switched off again at once, on the
+        bridge too, so the page's switch cannot stay on."""
+        self.audio.command(value, state_read)
+        if self.mode != "vor" and self._pending is None:
+            self.audio.off("no VOR is selected")
 
     def on_bridge_connected(self) -> None:
         self._bridge_lost_at = None
@@ -1264,6 +1277,8 @@ class Controller:
         # A33: the mode follows the channel, decided once per retune
         self.mode = ("loc" if self.loc_enabled and freqrules.is_loc_frequency(
             channel_khz / 1000.0, **self._freq_kwargs)[0] else "vor")
+        if self.audio is not None and self.mode != "vor":
+            self.audio.off("not a VOR")
         if self.recorder is not None:
             self.recorder.set_channel(channel_khz * 1000)   # so a flag capture names its channel
         if self._gs_paired_khz() is not None:

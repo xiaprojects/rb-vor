@@ -1176,14 +1176,9 @@
       "additionalProperties": false,
       "description": "RBP-003: listening to the tuned VOR. Optional: a config without it loads, and the function stays absent. Defaults in rbvor/config.py AUDIO_DEFAULTS.",
       "properties": {
-        "enabled": {
-          "type": "boolean",
-          "description": "offer the function: read voraudio / vorvolume and publish voraudioactive. The sound is still off at every start until voraudio asks for it."
-        },
         "device": {
           "type": "string",
-          "minLength": 1,
-          "description": "ALSA device for the player. Use one that can be shared (dmix); a plain hw device is busy while another program plays."
+          "description": "ALSA device for aplay -D. Empty: no sound card, and the function does not exist (no voraudio* on the bridge). On RB-01 plug:mixout, the dmix of ~/.asoundrc shared with rbvoice and rb-sdr-radio."
         },
         "player": {
           "type": "string",

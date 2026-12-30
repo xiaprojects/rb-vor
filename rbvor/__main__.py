@@ -202,12 +202,10 @@ async def _run(cfg, args) -> int:
     audio = None
     audio_reporter = None
     listen = getattr(args, "listen", None)
-    if cfg.audio["enabled"] and live or listen:
-        from rbvor.identaudio import IDENT, VOICE, AudioReporter, IdentAudio
+    if cfg.audio["device"] and live:
+        from rbvor.identaudio import AudioReporter, IdentAudio
         audio = IdentAudio(cfg.audio)
-        if listen:
-            audio.command(VOICE if listen == "voice" else IDENT)
-        elif channel_from_bridge and not args.dry_run:
+        if channel_from_bridge and not args.dry_run:
             audio_reporter = AudioReporter(audio, cfg.bridge["rest_url"])
 
     controller = Controller(cfg, sdr, publisher, notify=sd.watchdog,
@@ -270,6 +268,9 @@ async def _run(cfg, args) -> int:
         log.info("bench mode: fixed frequency %.3f MHz, bridge input ignored",
                  args.freq)
         controller.set_channel(args.freq)
+        if audio is not None and listen:       # after the channel, which turns it off
+            from rbvor.identaudio import IDENT, VOICE
+            controller.set_audio(VOICE if listen == "voice" else IDENT)
     elif channel_from_bridge:
         def _set_track(track):
             controller._gps_track = track      # logged only; never in the bearing path
@@ -284,7 +285,7 @@ async def _run(cfg, args) -> int:
                               fetch_state=(transport.fetch if isinstance(
                                   transport, HttpTransport) else None),
                               on_gs_select=controller.set_gs_select if gs_on else None,
-                              on_audio=audio.command if audio else None,
+                              on_audio=controller.set_audio if audio else None,
                               on_volume=audio.set_volume if audio else None)
         spawn(client.run(), "bridge")
         if audio_reporter is not None:
@@ -542,6 +543,11 @@ def main(argv=None) -> int:
         cfg = load(args.config)
     except ConfigError as e:
         print(f"configuration error: {e}", file=sys.stderr)
+        return 2
+
+    if args.listen and not cfg.audio["device"]:
+        print("--listen: audio.device is empty in the config, so there is no sound card",
+              file=sys.stderr)
         return 2
 
     if args.devices:
