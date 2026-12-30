@@ -124,6 +124,14 @@ def test_circular_std_behaviour():
     assert circular_std([0.0, 90.0, 180.0, 270.0]) > 100.0
 
 
+@pytest.mark.parametrize("n", [2, 3, 5, 10])
+def test_circular_std_of_a_perfectly_steady_bearing_never_raises(n):
+    """The mean of n equal unit vectors can come out a rounding error longer than 1;
+    sqrt(-2 ln R) then raised and took the daemon down (CLAUDE.md A53). Covers: #12"""
+    for tenth in range(3600):
+        assert 0.0 <= circular_std([tenth / 10.0] * n) < 1e-5
+
+
 # --------------------------------------------------------------------------- #
 # tracker
 # --------------------------------------------------------------------------- #

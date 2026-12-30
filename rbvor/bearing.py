@@ -142,7 +142,8 @@ def circular_std(bearings: Sequence[float]) -> float:
     n = len(list(bearings))
     if n < 2:
         return 0.0
-    r = abs(circular_resultant(bearings))
+    # Rounding can leave the mean of equal unit vectors a hair longer than 1 (A53)
+    r = min(1.0, abs(circular_resultant(bearings)))
     return float(math.degrees(math.sqrt(-2.0 * math.log(max(r, 1e-12)))))
 
 
