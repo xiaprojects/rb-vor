@@ -1,3 +1,9 @@
+## Unreleased — `vorheartbeat` (CLAUDE.md A54) — 2026-12-30
+
+- **RB-VOR-IF v2.6**: `vorheartbeat`, a counter that changes every 2 s while a channel is
+  selected, so that RB-01 can tell a receiver that has died from a steady signal. In a
+  POST of its own; every other POST is unchanged.
+
 ## Unreleased — identical bearings no longer stop the daemon (CLAUDE.md A53, #12) — 2026-12-30
 
 - **Fix:** a run of exactly equal bearings, as from a constant input, could raise in the

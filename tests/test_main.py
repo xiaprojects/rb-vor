@@ -155,7 +155,9 @@ def test_under_a_bridge_a_refused_dongle_waits_and_the_channel_is_restored(
         return web.json_response({"vorfreq": 109.4})
 
     async def post(request):
-        posts.append(await request.json())
+        body = await request.json()
+        if "vorheartbeat" not in body:                 # A54: a POST of its own
+            posts.append(body)
         return web.json_response({})
 
     async def socket(request):

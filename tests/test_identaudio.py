@@ -12,6 +12,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from rbvor import IF_VERSION
 from rbvor.config import Config, load
 from rbvor.controller import Controller, State
 from rbvor.dsp import DspParams, VorDemod
@@ -296,7 +297,7 @@ def test_listen_without_a_device_says_so(capsys):
 
 
 def test_the_audio_keys_are_in_the_interface_document():
-    spec = (ROOT / "docs" / "RB-VOR-IF-v2.5.md").read_text()
+    spec = (ROOT / "docs" / f"{IF_VERSION.replace(' ', '-')}.md").read_text()
     for k in ("voraudio", "vorvolume", "voraudioactive", "vorradial", "gsselect"):
         assert f"`{k}`" in spec
     assert "does not mean that the station is identified" in spec
