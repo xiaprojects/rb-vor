@@ -1486,6 +1486,18 @@ desktop: 1.7–1.8 % of a core, only while listening.
 **Not run:** a sound card, the shared device as `pi`, a Pi, a live dongle, the page in
 roastbeef. O41.
 
+### A53 — identical bearings stopped the daemon (2026-12-30, #12)
+`circular_std` is `sqrt(-2 ln R)`, and the mean of n equal unit vectors can come out a
+rounding error longer than 1: `sqrt` of −4e-16 raised, the pump task died, and F3's watch
+stopped the daemon. With the shipped `history` of 5, 731 of 3600 bearings in 0.1° steps do
+it when repeated exactly; with 2, 3, 4 or 8 none. That is why
+`test_circular_std_behaviour`, which repeats one bearing three times, never saw it.
+
+It needs agreement to about 1e-6°, so noise on a real signal practically rules it out; a
+constant input does not. Found because the fake dongle of the A50 test delivers zeros, and
+the test failed now and then. R is now limited to 1. Fingerprint identical. No flight log
+was searched for it.
+
 ---
 
 ## Decisions (continued)

@@ -1,3 +1,8 @@
+## Unreleased — identical bearings no longer stop the daemon (CLAUDE.md A53, #12) — 2026-12-30
+
+- **Fix:** a run of exactly equal bearings, as from a constant input, could raise in the
+  stability measure and stop the daemon. Decoded values are unchanged.
+
 ## Unreleased — listen to the VOR's Morse identifier (CLAUDE.md A52, rb-platform RBP-003) — 2026-12-30
 
 - With a sound device in **`audio.device`** the pilot can listen to the tuned VOR while the
