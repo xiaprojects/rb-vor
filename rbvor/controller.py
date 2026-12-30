@@ -371,7 +371,7 @@ class Controller:
                  gs_sdr: SdrPort | None = None,
                  allocate: Callable[[], bool] | None = None,
                  gs_solution_sink=None, gs_obs_sink=None, gs_recorder=None,
-                 sdr_dead_s: float | None = None, alerts=None):
+                 sdr_dead_s: float | None = None, alerts=None, audio=None):
         self.cfg = cfg
         self.sdr = sdr
         self.publisher = publisher
@@ -402,6 +402,11 @@ class Controller:
         self._last_block_at = 0.0
 
         self.demod = VorDemod(cfg.dsp)
+        #: RBP-003: rbvor.identaudio.IdentAudio (or None). VOR only: the localizer
+        #: and glide-slope demodulators are not tapped.
+        self.audio = audio
+        if audio is not None:
+            self.demod.audio_tap = audio.push
         self.tracker = BearingTracker(cfg.bearing, history=cfg.quality.history)
         self.quality = QualityEstimator(cfg.quality)
 
@@ -496,6 +501,8 @@ class Controller:
             # (A30), and waiting must not hold what the other program wants.
             if state in (State.IDLE, State.INVALID_FREQ, State.NO_SDR):
                 self._release_sdr()
+                if self.audio is not None:
+                    self.audio.off(reason)     # the pilot asks again with the next station
             if state in (State.IDLE, State.INVALID_FREQ) and self.alerts is not None:
                 # A49: no channel, nothing expected of the dongle
                 self.alerts.clear_alert(self.NAV_ALERT_KEY)
@@ -853,6 +860,8 @@ class Controller:
     def _flush(self) -> None:
         """Drop everything derived from the previous signal."""
         self._gain_discard = 0
+        if self.audio is not None:
+            self.audio.flush()         # never the old station's Morse for the new one
         self.demod.reset()
         self.tracker.reset()
         self.quality.reset()

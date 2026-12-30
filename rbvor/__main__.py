@@ -197,6 +197,19 @@ async def _run(cfg, args) -> int:
     # and the pilot may free it (A30); on a bench nothing will, so it is exit 3 (F3).
     channel_from_bridge = args.freq is None and args.replay is None
 
+    # RBP-003: listening to the tuned VOR. Off until asked for: by the pilot through
+    # the bridge, or by --listen on a bench. Replay runs faster than sound.
+    audio = None
+    audio_reporter = None
+    listen = getattr(args, "listen", None)
+    if cfg.audio["enabled"] and live or listen:
+        from rbvor.identaudio import IDENT, VOICE, AudioReporter, IdentAudio
+        audio = IdentAudio(cfg.audio)
+        if listen:
+            audio.command(VOICE if listen == "voice" else IDENT)
+        elif channel_from_bridge and not args.dry_run:
+            audio_reporter = AudioReporter(audio, cfg.bridge["rest_url"])
+
     controller = Controller(cfg, sdr, publisher, notify=sd.watchdog,
                             recorder=recorder,
                             solution_sink=sol_logger.write,
@@ -210,7 +223,7 @@ async def _run(cfg, args) -> int:
                             gs_obs_sink=gs_obs_sink,
                             gs_recorder=gs_recorder,
                             sdr_dead_s=(cfg.sdr.get("dead_s", 5.0) or None) if live else None,
-                            alerts=alerts)
+                            alerts=alerts, audio=audio)
 
     if not cfg.calibrated:
         log.warning("bearing calibration is not set: NO bearing will be published. "
@@ -260,14 +273,22 @@ async def _run(cfg, args) -> int:
     elif channel_from_bridge:
         def _set_track(track):
             controller._gps_track = track      # logged only; never in the bearing path
+        def _connected():
+            controller.on_bridge_connected()
+            if audio_reporter is not None:
+                audio_reporter.bridge_connected()
         client = BridgeClient(cfg.bridge, controller.set_channel,
-                              on_connect=controller.on_bridge_connected,
+                              on_connect=_connected,
                               on_disconnect=controller.on_bridge_disconnected,
                               on_gps_track=_set_track,
                               fetch_state=(transport.fetch if isinstance(
                                   transport, HttpTransport) else None),
-                              on_gs_select=controller.set_gs_select if gs_on else None)
+                              on_gs_select=controller.set_gs_select if gs_on else None,
+                              on_audio=audio.command if audio else None,
+                              on_volume=audio.set_volume if audio else None)
         spawn(client.run(), "bridge")
+        if audio_reporter is not None:
+            spawn(audio_reporter.run(), "audio state")
 
     sd.ready(f"config {cfg.source}")
 
@@ -288,6 +309,9 @@ async def _run(cfg, args) -> int:
               flush=True)
     else:
         print("  glide slope disabled", flush=True)
+    if audio is not None:
+        print(f"  listening   {'on' if listen else 'off until asked for'}, sound device "
+              f"{cfg.audio['device']}", flush=True)
     print(f"  mode        {'replay' if args.replay else ('bench' if args.freq else 'bridge')}"
           f"{'  (dry-run)' if args.dry_run else ''}", flush=True)
     if _threadcaps._CHANGED:
@@ -443,6 +467,8 @@ async def _run(cfg, args) -> int:
         if live:
             sdr.close()
             log.info("sdr final %s", sdr.stats)
+        if audio is not None:
+            audio.close()
         if gs_reader is not None:
             gs_reader.close()
             log.info("sdr gs final %s", gs_reader.stats)
@@ -482,6 +508,9 @@ def main(argv=None) -> int:
                     help="decode a capture file instead of the SDR")
     ap.add_argument("--freq", type=float, default=None,
                     help="fix the channel in MHz and ignore the bridge (bench mode)")
+    ap.add_argument("--listen", choices=("ident", "voice"), default=None,
+                    help="with --freq: play the station's Morse identifier, or the whole "
+                         "voice band, on the sound device of the config's audio block")
     ap.add_argument("--dry-run", action="store_true",
                     help="log payloads instead of POSTing them")
     ap.add_argument("--devices", action="store_true",
@@ -500,6 +529,8 @@ def main(argv=None) -> int:
                     help="suppress the periodic status dashboard")
     ap.add_argument("--version", action="version", version=f"rb-vor {__version__}")
     args = ap.parse_args(argv)
+    if args.listen and args.freq is None:
+        ap.error("--listen needs --freq; under a bridge the pilot asks with voraudio")
 
     if args.self_test:
         from rbvor.selftest import run_self_test

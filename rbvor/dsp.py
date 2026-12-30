@@ -368,6 +368,9 @@ class VorDemod:
 
     def __init__(self, p: DspParams):
         self.p = p
+        #: RBP-003: called with every block of the normalised envelope at 32 kHz,
+        #: which the callee must not modify: the bearing is computed from it next.
+        self.audio_tap = None
         self._build()
         self.reset()
 
@@ -551,6 +554,8 @@ class VorDemod:
         carrier = self.agc(env).astype(np.float32)
         np.maximum(carrier, 1e-9, out=carrier)
         audio = ((env - carrier) / carrier).astype(np.float32)
+        if self.audio_tap is not None:
+            self.audio_tap(audio)
 
         # -- path A: 30 Hz AM ---------------------------------------------- #
         a1 = self.dec_a1(audio)
