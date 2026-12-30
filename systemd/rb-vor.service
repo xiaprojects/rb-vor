@@ -1,9 +1,11 @@
 # RB-VOR software VOR receiver.
 # Installed by install.sh to /etc/systemd/system/rb-vor.service
 #
-# Runs as a dedicated unprivileged user. SDR access comes from the plugdev
-# group plus the udev rule installed alongside this unit -- the daemon never
-# needs root, and any instruction telling a builder to run it as root is wrong.
+# Runs as pi, like rbvoice and rb-sdr-radio, so that all three share the sound card:
+# the dmix in ~/.asoundrc belongs to the user who created it, and a second user
+# cannot join it (RBP-003). SDR access comes from the plugdev group plus the udev rule
+# installed alongside this unit -- the daemon never needs root, and any instruction
+# telling a builder to run it as root is wrong.
 
 [Unit]
 Description=RB-VOR software VOR receiver
@@ -17,9 +19,10 @@ NotifyAccess=main
 ExecStart=/usr/bin/python3 -m rbvor --config /boot/firmware/rb/rb-vor.json
 WorkingDirectory=/opt/addons/rb-vor
 Environment=PYTHONUNBUFFERED=1
-User=rb-vor
-Group=rb-vor
-SupplementaryGroups=plugdev
+User=pi
+SupplementaryGroups=plugdev audio
+# aplay reaches a PipeWire-based ALSA default through the user's runtime directory
+Environment=XDG_RUNTIME_DIR=/run/user/1000
 
 Restart=always
 RestartSec=2
@@ -29,13 +32,13 @@ RestartSec=2
 WatchdogSec=10
 TimeoutStopSec=10
 
-# Hardening. The daemon needs a USB device, a network socket, and two
-# directories. Nothing else.
+# Hardening. The daemon needs a USB device, the sound card, a network socket, two
+# directories, and to read ~/.asoundrc. Nothing else.
 NoNewPrivileges=true
 PrivateTmp=true
 PrivateDevices=false
 ProtectSystem=strict
-ProtectHome=true
+ProtectHome=read-only
 ProtectKernelTunables=true
 ProtectKernelModules=true
 ProtectControlGroups=true

@@ -55,10 +55,11 @@ image to a decoded 109.40 MHz bearing.
 | M10 field campaign | **in progress** — an orbit was flown (see `CLAUDE.md`, "Field campaign"); the GPS-referenced evidence is not yet in the tree (O14) |
 
 Everything except the field campaign is implemented. The interface is
-**RB-VOR-IF v2.4** ([`docs/RB-VOR-IF-v2.4.md`](docs/RB-VOR-IF-v2.4.md)); v2.4
+**RB-VOR-IF v2.5** ([`docs/RB-VOR-IF-v2.5.md`](docs/RB-VOR-IF-v2.5.md)); v2.5 adds
+listening to the VOR, only with a sound device in `audio.device`; v2.4
 adds the glide-slope fields and is byte-for-byte v2.3 while `gs.enabled` is
 false, and v2.3 (the localizer) is byte-for-byte v2.2 while `loc.enabled` is
-false. v1.0 to v2.3 are retained for reference. See [`CHANGELOG.md`](CHANGELOG.md) for
+false. v1.0 to v2.4 are retained for reference. See [`CHANGELOG.md`](CHANGELOG.md) for
 measured performance and known limitations.
 
 > **An uncalibrated config publishes no bearing** — `vorradial` stays 0 and
@@ -120,7 +121,7 @@ git clone https://github.com/xiaprojects/rb-vor && cd rb-vor
 sudo ./install.sh
 ```
 
-Creates an unprivileged `rb-vor` user, installs udev rules so the dongle works
+Runs the service as the unprivileged user `pi`, installs udev rules so the dongle works
 without root, blacklists the DVB-T kernel driver, validates the config, and
 enables a `Type=notify` systemd unit with a watchdog. It does **not** start the
 service, because a fresh install is uncalibrated and would publish only flags —
@@ -200,7 +201,7 @@ an optional keep-alive, `publish.keepalive_s`):
 
 No field is zeroed for validity (1.0.0): a field is 0 only when nothing has been
 measured since the last retune. Full spec:
-[`docs/RB-VOR-IF-v2.4.md`](docs/RB-VOR-IF-v2.4.md) (supersedes doc A §10 and
+[`docs/RB-VOR-IF-v2.5.md`](docs/RB-VOR-IF-v2.5.md) (supersedes doc A §10 and
 v2.3).
 Additive fields only within v2.x.
 

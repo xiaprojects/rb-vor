@@ -7,7 +7,7 @@
 #     sudo ./install.sh
 #
 # Installs to /opt/addons/rb-vor, config to /etc/rb-vor, and a systemd unit running as
-# an unprivileged dedicated user. The daemon never needs root at runtime.
+# pi (shared sound card, see the unit), or as a dedicated user where there is no pi. The daemon never needs root at runtime.
 #
 #     ./install.sh --uninstall     remove everything except captures and logs
 #     ./install.sh --no-service    files only, no systemd
@@ -15,7 +15,8 @@ set -euo pipefail
 
 PREFIX=/opt/addons/rb-vor
 CONFDIR=/boot/firmware/rb
-USER_NAME=rb-vor
+USER_NAME=pi
+getent passwd "$USER_NAME" >/dev/null || USER_NAME=rb-vor
 UNIT=rb-vor.service
 SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DO_SERVICE=1
@@ -62,7 +63,7 @@ apt-get update -qq
 apt-get install -y -qq --no-install-recommends \
   python3 python3-numpy python3-scipy python3-jsonschema \
   python3-aiohttp python3-websockets \
-  rtl-sdr librtlsdr0 python3-soapysdr soapysdr-module-rtlsdr usbutils \
+  rtl-sdr librtlsdr0 python3-soapysdr soapysdr-module-rtlsdr usbutils alsa-utils \
   || die "package installation failed"
 
 # --------------------------------------------------------------------------- #
@@ -100,10 +101,10 @@ say "Creating the service user"
 getent group plugdev >/dev/null || groupadd plugdev
 if ! getent passwd "$USER_NAME" >/dev/null; then
   useradd --system --no-create-home --shell /usr/sbin/nologin \
-          --groups plugdev "$USER_NAME"
+          --groups plugdev,audio "$USER_NAME"
   echo "    created $USER_NAME"
 else
-  usermod -aG plugdev "$USER_NAME"
+  usermod -aG plugdev,audio "$USER_NAME"
   echo "    $USER_NAME already exists"
 fi
 
@@ -143,6 +144,7 @@ print('    calibrated:', cfg.calibrated)
 if [ "$DO_SERVICE" = 1 ]; then
   say "Installing the systemd unit"
   install -m 0644 "$SRC/systemd/$UNIT" /lib/systemd/system/
+  sed -i "s/^User=.*/User=$USER_NAME/" "/lib/systemd/system/$UNIT"
   systemctl daemon-reload
   systemctl enable "$UNIT"
   echo "    enabled (not started -- see below)"

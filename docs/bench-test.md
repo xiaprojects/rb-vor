@@ -23,7 +23,7 @@ git clone https://github.com/xiaprojects/rb-vor && cd rb-vor
 sudo ./install.sh
 ```
 
-Expect: package install, DVB-T blacklist, `rb-vor` user created, udev rules,
+Expect: package install, DVB-T blacklist, udev rules,
 config validated, unit enabled but **not started**. A warning that the bearing
 calibration is unset is expected and correct.
 
@@ -130,7 +130,7 @@ error the DVB-T driver still holds the device — reboot, or
 Confirm the unprivileged user can reach it:
 
 ```bash
-sudo -u rb-vor rtl_test -t
+sudo -u pi rtl_test -t
 ```
 
 If this fails but the root version worked, the udev rule has not been applied:

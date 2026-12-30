@@ -31,7 +31,8 @@ from rbvor.loc import LocDspParams, LocQualityParams
 from rbvor.quality import QualityParams
 
 __all__ = ["Config", "ConfigError", "load", "DEFAULT_PATHS", "SCHEMA_PATH",
-           "LocSettings", "LOC_DEFAULTS", "GsSettings", "GS_DEFAULTS"]
+           "LocSettings", "LOC_DEFAULTS", "GsSettings", "GS_DEFAULTS",
+           "AUDIO_DEFAULTS"]
 
 log = logging.getLogger("rbvor.config")
 
@@ -75,6 +76,18 @@ GS_DEFAULTS: dict[str, Any] = {
     "smooth_n": 1,
     "acquire_hz": 30_000.0,
     "acquire_min_db": 20.0,
+}
+
+
+#: RBP-003: the `audio` block is optional for A33's reason. An empty `device` is no
+#: sound card and the function does not exist, as in rb-sdr-radio. A device offers
+#: the function on the bridge; it never means "playing".
+AUDIO_DEFAULTS: dict[str, Any] = {
+    "device": "",
+    "player": "aplay",
+    "buffer_ms": 250,
+    "retry_s": 5.0,
+    "volume": 50,
 }
 
 
@@ -189,6 +202,11 @@ class Config:
     @property
     def calibrated(self) -> bool:
         return self.bearing.calibrated
+
+    @property
+    def audio(self) -> dict:
+        """The listening settings; no device when the block is absent."""
+        return {**AUDIO_DEFAULTS, **(self.raw.get("audio") or {})}
 
     @property
     def loc(self) -> LocSettings:

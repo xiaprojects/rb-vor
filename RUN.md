@@ -56,8 +56,8 @@ cd rb-vor
 sudo ./install.sh
 ```
 
-This installs packages, blacklists the DVB-T kernel driver, creates an
-unprivileged `rb-vor` user, installs udev rules so the dongle works without
+This installs packages, blacklists the DVB-T kernel driver, runs the service as
+the unprivileged user `pi` (`rb-vor` where there is no `pi`), installs udev rules so the dongle works without
 root, validates the config, and enables a systemd service — **without starting
 it**, because a fresh install has no calibration and would publish only flags.
 
@@ -109,7 +109,7 @@ python3 -m rbvor --self-test | grep calibration    # the WARN is now a PASS
 
 ```bash
 rtl_test -t                    # tuner named, no "usb_claim_interface error -6"
-sudo -u rb-vor rtl_test -t     # the service user can reach it too
+sudo -u pi rtl_test -t     # the service user can reach it too
 ```
 
 Live decode, no bridge needed, payloads printed instead of sent:
@@ -347,6 +347,30 @@ naming them.
 
 Not approach guidance. `gsdev` is 0 unless `gsstatus >= 4`; a consumer must
 not draw the marker from anything else.
+
+## Listening to the VOR (disabled by default)
+
+The pilot hears the Morse identifier and compares it with the published one, while the
+bearing keeps working. The receiver never says which station it is.
+
+Set `audio.device` in the config; empty disables the function. On RB-01 use the device that
+rbvoice and rb-sdr-radio share, from `/home/pi/.asoundrc`:
+
+```json
+"audio": { "device": "plug:mixout" }
+```
+
+The sound is off at every start and after every change of frequency, and exists for a VOR
+only. The pilot switches it from the VOR page; by hand:
+
+```bash
+curl http://192.168.10.1/bridge/float -X POST -d '{"voraudio":1}'     # 2 = voice, 0 = off
+python3 -m rbvor --freq 109.4 --dry-run --listen ident                # bench, no bridge
+python3 tools/vor_replay.py captures/<file>.cu8 --wav ident.wav       # no radio at all
+```
+
+`voraudioactive` 4 on the bridge is a sound device that is missing or busy. The reason is
+in the journal, and the bearing is not affected.
 
 ## 7. RTL-SDR Blog V4
 

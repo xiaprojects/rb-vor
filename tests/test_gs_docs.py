@@ -13,8 +13,8 @@ ROOT = Path(__file__).resolve().parents[1]
 SPEC = (ROOT / "docs" / "RB-VOR-IF-v2.4.md").read_text()
 
 
-def test_the_receiver_claims_v24():
-    assert IF_VERSION == "RB-VOR-IF v2.4"
+def test_the_receiver_claims_the_version_that_has_the_glide_slope():
+    assert float(IF_VERSION.removeprefix("RB-VOR-IF v")) >= 2.4
 
 
 def test_spec_names_every_field_and_the_switch():

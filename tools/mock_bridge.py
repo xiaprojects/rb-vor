@@ -135,14 +135,22 @@ LOC_KEYS = {"locstatus", "locdev", "locddm", "locsdm", "locsnr", "locfreqactive"
 #: RB-VOR-IF v2.4 (CLAUDE.md A44): present, all seven, exactly when the receiver
 #: has gs.enabled (which requires loc.enabled); absent otherwise.
 GS_KEYS = {"gsstatus", "gsdev", "gsddm", "gssdm", "gssnr", "gsfreqactive", "gsshared"}
+#: RB-VOR-IF v2.5 (RBP-003): never in the same POST as the keys above.
+AUDIO_KEYS = {"voraudioactive", "voraudio"}
 #: The 40 glide-path channels, kHz: 329150..335000 on a 150 kHz grid.
 GS_CHANNELS = frozenset(range(329_150, 335_001, 150))
 
 
 def validate(body: dict) -> list[str]:
-    """Every deviation of one POST body from RB-VOR-IF v2.2 / v2.3 / v2.4 section 3."""
+    """Every deviation of one POST body from RB-VOR-IF v2.2 to v2.5 section 3."""
     problems = []
     keys = set(body)
+    if keys and keys <= AUDIO_KEYS:             # v2.5: a POST of its own
+        if body.get("voraudioactive", 0) not in range(5):
+            problems.append(f"voraudioactive {body['voraudioactive']} not in 0..4")
+        if body.get("voraudio", 0) != 0:
+            problems.append("the receiver may only write 0 to voraudio")
+        return problems
     if GS_KEYS & keys:
         expect = VOR_KEYS | LOC_KEYS | GS_KEYS
     elif LOC_KEYS & keys:

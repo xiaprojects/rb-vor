@@ -1,3 +1,15 @@
+## Unreleased — listen to the VOR's Morse identifier (CLAUDE.md A52, rb-platform RBP-003) — 2026-12-30
+
+- With a sound device in **`audio.device`** the pilot can listen to the tuned VOR while the
+  bearing keeps working. **Empty, as shipped, disables the function.** On RB-01 with a
+  sound card: `plug:mixout`. Off at every start and after every change of frequency; VOR
+  only, not localizer or glide slope.
+- **RB-VOR-IF v2.5**: commands `voraudio` (0 off, 1 identifier, 2 voice) and `vorvolume`,
+  state `voraudioactive`, only with a sound device configured. Other POSTs unchanged.
+- **The service runs as `pi`** instead of `rb-vor`, to share the sound device of
+  `/home/pi/.asoundrc` with rbvoice and rb-sdr-radio. Never root.
+- Bench: `--freq 109.4 --listen ident`; from a capture, `vor_replay.py FILE --wav OUT`.
+
 ## Unreleased — tell from a capture's exit code whether it holds a fix; list the captures to remove (CLAUDE.md A51, #10) — 2026-12-07
 
 - `tools/vor_replay.py FILE --check`: decodes with the configuration's DSP

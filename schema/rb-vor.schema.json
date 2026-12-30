@@ -1170,6 +1170,42 @@
           "description": "seconds between attempts on a glide-slope dongle that cannot be had; default sdr.retry_s"
         }
       }
+    },
+    "audio": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "RBP-003: listening to the tuned VOR. Optional: a config without it loads, and the function stays absent. Defaults in rbvor/config.py AUDIO_DEFAULTS.",
+      "properties": {
+        "device": {
+          "type": "string",
+          "description": "ALSA device for aplay -D. Empty: no sound card, and the function does not exist (no voraudio* on the bridge). On RB-01 plug:mixout, the dmix of ~/.asoundrc shared with rbvoice and rb-sdr-radio."
+        },
+        "player": {
+          "type": "string",
+          "minLength": 1,
+          "description": "program that plays raw PCM from stdin with aplay's options"
+        },
+        "buffer_ms": {
+          "type": "integer",
+          "minimum": 50,
+          "maximum": 2000
+        },
+        "retry_s": {
+          "type": "number",
+          "minimum": 0.5,
+          "maximum": 300,
+          "description": "seconds between attempts on a sound card that is missing or busy"
+        },
+        "volume": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100,
+          "description": "volume until vorvolume arrives"
+        },
+        "_note": {
+          "type": "string"
+        }
+      }
     }
   }
 }

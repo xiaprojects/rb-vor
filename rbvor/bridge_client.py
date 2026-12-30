@@ -5,13 +5,16 @@ plan M7.
 
 RB-VOR is a read-only client here. It sends no frames at all -- not even
 protocol pings, which RB-01 does not answer (CLAUDE.md A29) -- and it takes
-exactly two fields from the bridge state:
+a few fields from the bridge state:
 
 ===========  ==========  ==================================================
 field        unit        use
 ===========  ==========  ==================================================
 `vorfreq`    MHz         tuning command
 `gpsTrack`   deg true    **diagnostics and logging only** in v1.0
+`gsselect`   0 / 1       localizer or glide slope on one receiver (A44)
+`voraudio`   0 / 1 / 2   listening off, identifier, voice (RBP-003)
+`vorvolume`  0-100       its volume
 ===========  ==========  ==================================================
 
 `vorradial`, `vorsnr`, `voram`, `vorstatus` and `vorsub` appearing in an
@@ -61,7 +64,7 @@ __all__ = ["ParsedFrame", "parse_frame", "BridgeClient", "enable_tcp_keepalive"]
 log = logging.getLogger("rbvor.bridge")
 
 #: Fields we consume. Everything else in the bridge state is not our business.
-CONSUMED = ("vorfreq", "gpsTrack", "gsselect")
+CONSUMED = ("vorfreq", "gpsTrack", "gsselect", "voraudio", "vorvolume")
 
 #: How long a close waits for the peer's close frame. RB-01 never sends one, so
 #: this is pure delay on every stop: the library default is 10 s, and the legacy
@@ -89,6 +92,9 @@ class ParsedFrame:
     gps_track: float | None = None
     #: RB-VOR-IF v2.4 (A44): the pilot's LOC (0) / GS (1) switch; None absent
     gs_select: int | None = None
+    #: RB-VOR-IF v2.5 (RBP-003): listening command and volume; None absent or junk
+    audio: int | None = None
+    volume: float | None = None
     error: str | None = None
     raw_keys: tuple[str, ...] = ()
 
@@ -126,6 +132,9 @@ def parse_frame(text: str | bytes) -> ParsedFrame:
         # junk in this key is not a reason to drop the frame's vorfreq: it is
         # read as "absent" and the controller logs nothing it cannot act on
         sel = int(g) if g is not None and g in (0.0, 1.0) else None
+    aud = _num(data.get("voraudio"))
+    aud = int(aud) if aud in (0.0, 1.0, 2.0) else None
+    vol = _num(data.get("vorvolume"))
     freq = None
     # Three distinct cases, and conflating any two of them is a bug:
     #   absent  -> no change, keep the current channel
@@ -138,7 +147,8 @@ def parse_frame(text: str | bytes) -> ParsedFrame:
             return ParsedFrame(gps_track=track, raw_keys=tuple(data),
                                error=f"vorfreq is not a number: "
                                      f"{data['vorfreq']!r}")
-    return ParsedFrame(vorfreq=freq, gps_track=track, gs_select=sel, raw_keys=tuple(data))
+    return ParsedFrame(vorfreq=freq, gps_track=track, gs_select=sel, audio=aud,
+                       volume=vol, raw_keys=tuple(data))
 
 
 def enable_tcp_keepalive(sock) -> bool:
@@ -180,7 +190,9 @@ class BridgeClient:
                  on_disconnect: Callable[[], None] | None = None,
                  on_gps_track: Callable[[float], None] | None = None,
                  fetch_state: Callable[[], Awaitable[str]] | None = None,
-                 on_gs_select: Callable[[int], None] | None = None):
+                 on_gs_select: Callable[[int], None] | None = None,
+                 on_audio: Callable[[int, bool], None] | None = None,
+                 on_volume: Callable[[float], None] | None = None):
         self.cfg = cfg_bridge
         self.on_channel = on_channel
         self.on_connect = on_connect
@@ -188,6 +200,8 @@ class BridgeClient:
         self.on_gps_track = on_gps_track
         self.fetch_state = fetch_state
         self.on_gs_select = on_gs_select
+        self.on_audio = on_audio
+        self.on_volume = on_volume
         self.connected = False
         self.frames = 0
         self.bad_frames = 0
@@ -196,8 +210,10 @@ class BridgeClient:
     def stop(self) -> None:
         self._stop.set()
 
-    def handle_text(self, text: str) -> ParsedFrame:
-        """Apply one frame. Separated from the socket so tests need no server."""
+    def handle_text(self, text: str, state_read: bool = False) -> ParsedFrame:
+        """Apply one frame. Separated from the socket so tests need no server.
+        `state_read` marks the read made on connect, which restores the channel
+        but never turns the sound on (RBP-003-20)."""
         f = parse_frame(text)
         self.frames += 1
         if not f.ok:
@@ -213,6 +229,10 @@ class BridgeClient:
         # state back, A31) then restores the pilot's choice (A44).
         if f.gs_select is not None and self.on_gs_select is not None:
             self.on_gs_select(f.gs_select)
+        if f.volume is not None and self.on_volume is not None:
+            self.on_volume(f.volume)
+        if f.audio is not None and self.on_audio is not None:
+            self.on_audio(f.audio, state_read)
         return f
 
     async def run(self) -> None:
@@ -234,7 +254,7 @@ class BridgeClient:
                     # going on without the state is the deafness this read
                     # exists to end, so it reconnects and reads again.
                     if self.fetch_state is not None:
-                        self.handle_text(await self.fetch_state())
+                        self.handle_text(await self.fetch_state(), state_read=True)
                     backoff = self.cfg["ws_reconnect_min_s"]
                     async for message in ws:
                         if self._stop.is_set():

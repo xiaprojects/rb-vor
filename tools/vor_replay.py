@@ -495,6 +495,11 @@ def main(argv=None) -> int:
                          "validity flag of the daemon), 1 if not, 2 if it cannot be "
                          "judged; prints one line. Uses the config's DSP and quality "
                          "settings (issue #10)")
+    ap.add_argument("--wav", type=Path, default=None,
+                    help="VOR only: write what the pilot would hear to this WAV file "
+                         "(RBP-003), to compare with the published identifier")
+    ap.add_argument("--wav-voice", action="store_true",
+                    help="--wav: the voice band instead of the identifier alone")
     ap.add_argument("--min-valid", type=int, default=1,
                     help="--check: valid windows needed to call it a fix (default 1)")
     ap.add_argument("--config", type=Path, default=None,
@@ -557,6 +562,11 @@ def main(argv=None) -> int:
                   integration_s=a.integration, hop_s=a.hop,
                   fm_estimator=a.fm_estimator)
     d = VorDemod(p)
+    heard = []
+    if a.wav:
+        from rbvor.identaudio import AUDIO_RATE_HZ, IDENT, VOICE, AudioFilter, to_pcm
+        listen = AudioFilter(VOICE if a.wav_voice else IDENT)
+        d.audio_tap = lambda env: heard.append(to_pcm(listen(env), 100))
 
     if a.auto_swap:
         d_swapped = VorDemod(p)
@@ -578,6 +588,15 @@ def main(argv=None) -> int:
         obs = []
         for blk in iq_blocks(a.file, block_samples=a.block, meta=meta):
             obs += d.push(np.conj(blk) if a.swap_iq else blk)
+
+    if a.wav:
+        import wave
+        with wave.open(str(a.wav), "wb") as w:
+            w.setnchannels(1)
+            w.setsampwidth(2)
+            w.setframerate(AUDIO_RATE_HZ)
+            w.writeframes(b"".join(heard))
+        print(f"wrote {a.wav}")
 
     if len(obs) <= a.skip:
         print(f"{a.file}: only {len(obs)} windows -- capture too short", file=sys.stderr)
