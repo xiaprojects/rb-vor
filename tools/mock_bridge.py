@@ -142,9 +142,16 @@ GS_CHANNELS = frozenset(range(329_150, 335_001, 150))
 
 
 def validate(body: dict) -> list[str]:
-    """Every deviation of one POST body from RB-VOR-IF v2.2 to v2.5 section 3."""
+    """Every deviation of one POST body from RB-VOR-IF v2.2 to v2.6 section 3."""
     problems = []
     keys = set(body)
+    if "vorheartbeat" in keys:                  # v2.6: a POST of its own
+        if keys != {"vorheartbeat"}:
+            problems.append(f"vorheartbeat is not alone: {sorted(keys)}")
+        v = body["vorheartbeat"]
+        if type(v) is not int or not 0 <= v <= 999:
+            problems.append(f"vorheartbeat {v!r} not an integer 0..999")
+        return problems
     if keys and keys <= AUDIO_KEYS:             # v2.5: a POST of its own
         if body.get("voraudioactive", 0) not in range(5):
             problems.append(f"voraudioactive {body['voraudioactive']} not in 0..4")

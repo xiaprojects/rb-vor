@@ -1498,6 +1498,27 @@ constant input does not. Found because the fake dongle of the A50 test delivers 
 the test failed now and then. R is now limited to 1. Fingerprint identical. No flight log
 was searched for it.
 
+### A54 — `vorheartbeat`: a dead receiver told from a quiet one (2026-12-30)
+Asked for by roastbeef, approved by the maintainer. RB-01's bridge keeps the last value of
+a killed daemon (O25, O37), and forwards only changes. The page's stop-gap, "no change for
+4 s", has no margin: a synthetic VOR with a fixed bearing, shipped settings, ~115 s each
+at 15 / 25 / 35 / 45 dB, changed its payload 96–101 times and was silent for up to
+3.0 / 4.0 / 4.0 / 4.0 s.
+
+`rbvor/heartbeat.py`: 0–999 with wrap, every 2 s while a channel is selected, the first
+beat at once, in a POST of its own over its own connection (as A52, for the same reason:
+nothing else on the wire moves). 6 s without a change is no data: one beat may be lost
+even if it runs into its 1 s timeout. It runs on the event loop of the pump and the
+ticker, so a stuck loop stops it too. It does not say that samples arrive; that is A49.
+Not configurable: it is a contract.
+
+Cost: 30 more flight-log rows and broadcasts a minute while a channel is selected.
+Limit: after a page load, a dead receiver's values can look alive for up to 6 s.
+
+Tested with the real process, killed (SIGKILL) and stopped (SIGTERM). **Not run:** on a Pi,
+against the real RB-01, or with the page, which does not read the key yet. O25 and O37 stay
+open until it does.
+
 ---
 
 ## Decisions (continued)

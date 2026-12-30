@@ -291,6 +291,11 @@ async def _run(cfg, args) -> int:
         if audio_reporter is not None:
             spawn(audio_reporter.run(), "audio state")
 
+    if isinstance(transport, HttpTransport):
+        from rbvor.heartbeat import Heartbeat
+        spawn(Heartbeat(lambda: controller.channel_khz is not None,
+                        cfg.bridge["rest_url"]).run(), "heartbeat")
+
     sd.ready(f"config {cfg.source}")
 
     # Startup banner: the facts that determine whether anything can work.
