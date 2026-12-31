@@ -1,3 +1,9 @@
+## Unreleased — requirements and ETSO gap check (certification C7) — 2026-12-31
+
+- `docs/certification/requirements.md` and `docs/certification/etso-gap.md`. Documents and
+  tests only; the receiver is unchanged. They list findings on the shipped flight-test
+  thresholds of F9, for the maintainer to decide.
+
 ## Unreleased — `vorheartbeat` (CLAUDE.md A54) — 2026-12-30
 
 - **RB-VOR-IF v2.6**: `vorheartbeat`, a counter that changes every 2 s while a channel is

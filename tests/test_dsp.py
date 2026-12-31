@@ -566,6 +566,15 @@ def test_harmonic_cvor_dvor_equivalence_and_its_own_calibration():
     assert abs(h["phase_offset_deg"] - d["phase_offset_deg"]) > 0.5
 
 
+@pytest.mark.parametrize("deviation_hz", [450.0, 510.0])
+def test_harmonic_bearing_holds_across_the_full_icao_tolerance(deviation_hz):
+    """ICAO Annex 10 allows a deviation ratio of 16 +/- 1. A9 for the shipped estimator."""
+    def at(dev):
+        return circ_mean(dphi_deg(run(137, deviation_hz=dev, dsp=VorDemod(
+            params(fm_estimator="harmonic")))))
+    assert angdiff(at(deviation_hz), at(480.0)) < 0.2
+
+
 def test_discriminator_path_reports_no_harmonic_fields():
     obs = run(137, seconds=4.0)
     assert all(o.sub_offset_hz == 0.0 and o.sub_coh == 0.0 for o in obs)

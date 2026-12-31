@@ -137,7 +137,7 @@ def test_gps_track_is_delivered_only_to_its_own_callback():
 
 def test_gps_track_is_not_referenced_anywhere_in_the_bearing_path():
     """Structural guard: catches a future edit that quietly wires it in."""
-    for mod in ("bearing.py", "dsp.py", "quality.py"):
+    for mod in ("bearing.py", "dsp.py", "quality.py", "loc.py", "gs.py"):
         src = (ROOT / "rbvor" / mod).read_text()
         assert "gps" not in src.lower(), f"{mod} refers to GPS"
 

@@ -1519,6 +1519,28 @@ Tested with the real process, killed (SIGKILL) and stopped (SIGTERM). **Not run:
 against the real RB-01, or with the page, which does not read the key yet. O25 and O37 stay
 open until it does.
 
+### A55 — requirements and ETSO gap check; F9's thresholds measured end to end (2026-12-31, C7)
+`docs/certification/requirements.md` (46 requirements, traced to tests by name and checked
+by `tests/test_requirements.py`) and `docs/certification/etso-gap.md`. The ETSOs carry
+almost no numbers; the limits are in ED-22B / ED-46B / ED-47B, to be bought.
+
+**What writing them found.** F9 lowered the validity thresholds for a flight test, and they
+still ship. Measured now through the real controller, as the error of what is on the bridge
+while the status is ≥ 4 (synthetic, 3 truths × 3 seeds × 22–30 s):
+
+| channel SNR | localizer 12 dB / 0 (shipped): max, % FS | localizer 26 dB / 0.20 (A37) | VOR `flag_am` 0.17 (shipped): max | VOR 0.35 (A11) |
+|---|---|---|---|---|
+| 6 dB | 14 | 14, usable 65 % of the time | 1° | – |
+| 3 dB | 20 | 21, usable 8 % | 2° | – |
+| 0 dB | **40** | never usable | 4° | never usable |
+| −3 dB | **67** | never usable | **8°** | never usable |
+| −6 dB | **115** | – | never usable | – |
+
+Noise alone: never usable with the shipped values (18 runs of 40 s for each function). F9's
+own warning ("the sweep's worst window at 20–22 dB is 44 % FS, a tail 17 windows would not
+show") was right. **The thresholds are not changed here**: they are the maintainer's flight
+test. Proposed: localizer back to 26 / 0.20.
+
 ---
 
 ## Decisions (continued)
