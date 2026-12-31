@@ -463,7 +463,7 @@ def test_the_page_switches_a_repeated_replay(tmp_path):
     from aiohttp import web
 
     from rbvor.__main__ import _run
-    cap = write_file(params(3.0), tmp_path / "t", fmt="cu8", nav_freq_hz=109_400_000)
+    cap = write_file(params(7.0), tmp_path / "t", fmt="cu8", nav_freq_hz=109_400_000)
     state = {"vorfreq": 111.4, "voraudio": 2}
     sockets, problems, freqs = [], [], []
 
@@ -471,7 +471,8 @@ def test_the_page_switches_a_repeated_replay(tmp_path):
         if any(state.get(k) != v for k, v in body.items()):
             state.update(body)
             for ws in sockets:
-                await ws.send_json(state)
+                if not ws.closed:
+                    await ws.send_json(state)
 
     async def get(request):
         return web.json_response(state)
@@ -532,7 +533,7 @@ def test_the_page_switches_a_repeated_replay(tmp_path):
             await until(voraudioactive=IDENT)
             await change({"voraudio": 2})
             await until(voraudioactive=VOICE)
-            await asyncio.sleep(4.0)                          # past the end of the file
+            await asyncio.sleep(9.0)                          # past the end of the file
             assert not daemon.done() and state["voraudioactive"] == VOICE
             await until(vorstatus=5)
         finally:

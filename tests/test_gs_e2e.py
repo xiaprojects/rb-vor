@@ -116,8 +116,8 @@ def _scenario(tmp_path, script, seconds, cfg_edit):
     assert posts, "nothing reached the bridge"
     bad = [(p, mock_bridge.validate(p)) for p in posts if mock_bridge.validate(p)]
     assert not bad, bad[:3]
-    # A54: the heartbeat is a POST of its own, validated above with the others
-    posts = [p for p in posts if "vorheartbeat" not in p]
+    # A52, A54: audio state and heartbeat are POSTs of their own, validated above
+    posts = [p for p in posts if "vorstatus" in p]
     return posts
 
 

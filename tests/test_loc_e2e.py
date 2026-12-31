@@ -126,8 +126,8 @@ def test_daemon_against_the_mock_bridge_alternating_vor_loc_and_off(tmp_path, mo
     # one tune per channel change, however often the bridge re-asserted (A16)
     assert device.tunes == [109_400_000, 109_500_000, 109_500_000], device.tunes
 
-    # A54: the heartbeat is a POST of its own, validated above with the others
-    posts = [p for p in posts if "vorheartbeat" not in p]
+    # A52, A54: audio state and heartbeat are POSTs of their own, validated above
+    posts = [p for p in posts if "vorstatus" in p]
     vor_track = [p for p in posts if p["vorstatus"] == 5]
     loc_track = [p for p in posts if p["locstatus"] == 5]
     assert vor_track and all(p["locfreqactive"] == 0 for p in vor_track)
