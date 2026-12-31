@@ -220,6 +220,14 @@ def test_from_dsp_shares_the_vor_front_end():
         (FS, OFF, d.channel_taps, d.sub_lp_hz, 123.0)
 
 
+def test_a_weak_signal_does_not_shrink_the_published_deviation():
+    """D9: the loss of depth is undone, and a deep station is never scaled down."""
+    weak = LocObservation(t=0, m90=0.05, m150=0.10, tone_offset=0, carrier=1, noise_est=0.001)
+    deep = LocObservation(t=0, m90=0.20, m150=0.30, tone_offset=0, carrier=1, noise_est=0.001)
+    assert weak.ddm_corrected == pytest.approx(0.05 * 0.40 / 0.15)
+    assert deep.ddm_corrected == pytest.approx(0.10)
+
+
 def test_observation_forms():
     o = LocObservation(t=0, m90=0.15, m150=0.25, tone_offset=0, carrier=1, noise_est=0.002)
     assert o.ddm == pytest.approx(0.10) and o.sdm == pytest.approx(0.40)

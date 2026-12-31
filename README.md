@@ -96,6 +96,7 @@ fixes are above it.
 > (`phase_sign +1`, `+2.12°`). They are an example of the output, not a
 > validation of the shipped calibration; the GPS-referenced evidence is still
 > tracked as O14 in [`docs/open-items.md`](docs/open-items.md).
+> Requirements and the ETSO gap check: [`docs/certification/`](docs/certification/requirements.md).
 
 ---
 
