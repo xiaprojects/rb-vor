@@ -1,3 +1,10 @@
+## Unreleased — listen while replaying a recording — 2026-12-31
+
+- `--replay FILE --listen ident` (or `voice`) plays the recording's VOR on the sound device
+  of `audio.device`, at normal speed. Without `--listen` a replay is fast and silent, as before.
+  The LISTEN switch of the VOR page works during it. `--repeat` starts the file again at
+  its end, until stopped.
+
 ## Unreleased — requirements and ETSO gap check (certification C7) — 2026-12-31
 
 - `docs/certification/requirements.md` and `docs/certification/etso-gap.md`. Documents and

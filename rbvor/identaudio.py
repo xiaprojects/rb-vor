@@ -100,6 +100,10 @@ class IdentAudio:
         self.volume = int(cfg_audio["volume"])
         self.dropped = 0
         self.reset_wanted = False           # `voraudio` 0 has to go to the bridge
+        #: A replay with --listen: the command line decides how it starts, not a
+        #: value left on the bridge, and the bridge is told.
+        self.bench = False
+        self.assert_wanted = False          # the present mode has to go to the bridge
         self._mode = OFF
         self._seen: int | None = None       # last `voraudio` the bridge showed
         self._epoch = 0                     # a new one means a new station
@@ -123,13 +127,15 @@ class IdentAudio:
             return
         if state_read:
             self._seen = value
+            if self.bench:
+                return
             if value and not self._mode:
                 self.reset_wanted = True
                 return
         elif value == self._seen:
             return
         self._seen = value
-        self.reset_wanted = False
+        self.reset_wanted = self.assert_wanted = False
         self._set(value)
 
     def set_volume(self, value: float) -> None:
@@ -140,8 +146,12 @@ class IdentAudio:
         if self._mode:
             log.info("listening off: %s", reason)
             self._set(OFF)
-        if self._seen:
+        if self._seen or self.bench:
             self.reset_wanted = True
+
+    @property
+    def mode(self) -> int:
+        return self._mode
 
     def _set(self, mode: int) -> None:
         if mode != self._mode:
@@ -245,6 +255,7 @@ class AudioReporter:
 
     def bridge_connected(self) -> None:
         self._sent = None                   # RB-01 may have restarted with nothing
+        self.audio.assert_wanted = self.audio.bench
 
     def pending(self) -> dict[str, int]:
         body: dict[str, int] = {}
@@ -252,6 +263,8 @@ class AudioReporter:
             body["voraudioactive"] = self.audio.state
         if self.audio.reset_wanted:
             body["voraudio"] = OFF
+        elif self.audio.assert_wanted:
+            body["voraudio"] = self.audio.mode
         return body
 
     async def _flush(self, session) -> bool:
@@ -268,7 +281,7 @@ class AudioReporter:
             return False
         self._sent = body.get("voraudioactive", self._sent)
         if "voraudio" in body:
-            self.audio.reset_wanted = False
+            self.audio.reset_wanted = self.audio.assert_wanted = False
         return True
 
     async def run(self) -> None:

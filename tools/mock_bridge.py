@@ -155,7 +155,8 @@ def validate(body: dict) -> list[str]:
     if keys and keys <= AUDIO_KEYS:             # v2.5: a POST of its own
         if body.get("voraudioactive", 0) not in range(5):
             problems.append(f"voraudioactive {body['voraudioactive']} not in 0..4")
-        if body.get("voraudio", 0) != 0:
+        # a replay on the bench announces how it was started (IF v2.6 section 2.7)
+        if body.get("voraudio", 0) != 0 and not body.get("voraudioactive"):
             problems.append("the receiver may only write 0 to voraudio")
         return problems
     if GS_KEYS & keys:

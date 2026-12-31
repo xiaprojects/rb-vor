@@ -426,3 +426,128 @@ def test_replay_writes_what_the_pilot_would_hear(tmp_path):
     with wave.open(str(out)) as w:
         assert w.getframerate() == AUDIO_RATE_HZ
         assert 3.8 < w.getnframes() / AUDIO_RATE_HZ <= 4.0
+
+
+@pytest.mark.parametrize("listen", [True, False])
+def test_a_replay_is_heard_at_normal_speed_only_when_asked(tmp_path, listen):
+    from rbvor.__main__ import main
+    cap = write_file(params(4.0), tmp_path / "t", fmt="cu8", nav_freq_hz=109_400_000)
+    heard = tmp_path / "heard"
+    raw = json.loads((ROOT / "config" / "rb-vor.json").read_text())
+    raw["sdr"].update(sample_rate_hz=FS, tuner_offset_hz=-FS // 4, block_samples=16384)
+    raw["record"]["enabled"] = False
+    for k, name in (("log", "vor"), ("loc", "loc"), ("gs", "gs")):
+        raw[k]["solution_csv"] = str(tmp_path / f"{name}.csv")
+    raw["audio"].update(device="test",
+                        player=player(tmp_path, f'exec cat > "{heard}"')["player"])
+    path = tmp_path / "c.json"
+    path.write_text(json.dumps(raw))
+    t0 = time.monotonic()
+    assert main(["--config", str(path), "--replay", str(cap), "--dry-run", "--quiet",
+                 *(["--listen", "ident"] if listen else [])]) == 0
+    took = time.monotonic() - t0
+    if not listen:
+        assert not heard.exists() and took < 4.0
+        return
+    assert took >= 4.0
+    pcm = np.frombuffer(heard.read_bytes(), "<i2")
+    assert 3.5 < pcm.size / AUDIO_RATE_HZ <= 4.1            # nothing lost on the way
+    assert np.abs(pcm).max() > 1000
+
+
+def test_the_page_switches_a_repeated_replay(tmp_path):
+    """A bridge that holds an old voraudio 2 and an old vorfreq of another station."""
+    import argparse
+    import asyncio
+
+    from aiohttp import web
+
+    from rbvor.__main__ import _run
+    cap = write_file(params(3.0), tmp_path / "t", fmt="cu8", nav_freq_hz=109_400_000)
+    state = {"vorfreq": 111.4, "voraudio": 2}
+    sockets, problems, freqs = [], [], []
+
+    async def change(body):
+        if any(state.get(k) != v for k, v in body.items()):
+            state.update(body)
+            for ws in sockets:
+                await ws.send_json(state)
+
+    async def get(request):
+        return web.json_response(state)
+
+    async def post(request):
+        body = await request.json()
+        problems.extend(validate(body))
+        if "vorfreqactive" in body:
+            freqs.append(body["vorfreqactive"])
+        await change(body)
+        return web.json_response({})
+
+    async def socket(request):
+        ws = web.WebSocketResponse()
+        await ws.prepare(request)
+        sockets.append(ws)
+        async for _ in ws:
+            pass
+        return ws
+
+    async def until(**want):
+        end = time.monotonic() + 8.0
+        while any(state.get(k) != v for k, v in want.items()) and time.monotonic() < end:
+            await asyncio.sleep(0.02)
+        assert {k: state.get(k) for k in want} == want
+
+    async def scenario():
+        app = web.Application()
+        app.router.add_get("/bridge/float", get)
+        app.router.add_post("/bridge/float", post)
+        app.router.add_get("/bridge/float/ws", socket)
+        runner = web.AppRunner(app, shutdown_timeout=0.1)
+        await runner.setup()
+        site = web.TCPSite(runner, "127.0.0.1", 0)
+        await site.start()
+        port = site._server.sockets[0].getsockname()[1]
+        raw = json.loads((ROOT / "config" / "rb-vor.json").read_text())
+        raw["sdr"].update(sample_rate_hz=FS, tuner_offset_hz=-FS // 4, block_samples=16384)
+        raw["record"]["enabled"] = False
+        for k, name in (("log", "vor"), ("loc", "loc"), ("gs", "gs")):
+            raw[k]["solution_csv"] = str(tmp_path / f"{name}.csv")
+        raw["bridge"].update(ws_url=f"ws://127.0.0.1:{port}/bridge/float/ws",
+                             rest_url=f"http://127.0.0.1:{port}/bridge/float", alert_url="")
+        raw["audio"].update(device="test",
+                            player=player(tmp_path, "exec cat > /dev/null")["player"])
+        path = tmp_path / "c.json"
+        path.write_text(json.dumps(raw))
+        args = argparse.Namespace(dry_run=False, replay=cap, freq=None, quiet=True,
+                                  status_every=1.0, log_level=None, csv=None,
+                                  listen="ident", repeat=True)
+        daemon = asyncio.create_task(_run(load(path), args))
+        try:
+            await until(voraudio=1, voraudioactive=IDENT)     # not the stored 2
+            await change({"voraudio": 0})
+            await until(voraudioactive=OFF)
+            await change({"vorfreq": 112.0})
+            await change({"voraudio": 1})
+            await until(voraudioactive=IDENT)
+            await change({"voraudio": 2})
+            await until(voraudioactive=VOICE)
+            await asyncio.sleep(4.0)                          # past the end of the file
+            assert not daemon.done() and state["voraudioactive"] == VOICE
+            await until(vorstatus=5)
+        finally:
+            daemon.cancel()
+            await asyncio.gather(daemon, return_exceptions=True)
+            await runner.cleanup()
+        assert (state["voraudio"], state["voraudioactive"]) == (0, OFF)
+
+    asyncio.run(asyncio.wait_for(scenario(), 50))
+    assert not problems
+    assert set(freqs) <= {0, 109400}
+
+
+def test_repeat_needs_a_replay_that_is_listened_to(capsys):
+    from rbvor.__main__ import main
+    with pytest.raises(SystemExit):
+        main(["--repeat", "--freq", "109.4"])
+    assert "--repeat needs" in capsys.readouterr().err

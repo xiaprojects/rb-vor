@@ -178,6 +178,9 @@ The pilot listens to the tuned VOR and compares the Morse with the published ide
   switched off at once.
 - Whenever the receiver switches itself off it **posts `voraudio` 0**, so that the next
   press is a change the bridge forwards. A consumer never has to clear the key.
+- On the bench only: a recording replayed with `--listen` posts the `voraudio` it was
+  started with, ignores a stored one, and then obeys the key as above. It ignores
+  `vorfreq`: the channel is the recording's.
 
 `vorvolume` is clamped to 0–100. Until it arrives the configured volume applies (50).
 

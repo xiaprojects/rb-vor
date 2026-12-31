@@ -366,7 +366,9 @@ only. The pilot switches it from the VOR page; by hand:
 ```bash
 curl http://192.168.10.1/bridge/float -X POST -d '{"voraudio":1}'     # 2 = voice, 0 = off
 python3 -m rbvor --freq 109.4 --dry-run --listen ident                # bench, no bridge
-python3 tools/vor_replay.py captures/<file>.cu8 --wav ident.wav       # no radio at all
+python3 -m rbvor --replay captures/<file>.cu8 --dry-run --listen ident   # a recording, at normal speed
+python3 -m rbvor --replay captures/<file>.cu8 --listen ident --repeat    # with the page's LISTEN switch
+python3 tools/vor_replay.py captures/<file>.cu8 --wav ident.wav       # the same, to a file
 ```
 
 `voraudioactive` 4 on the bridge is a sound device that is missing or busy. The reason is

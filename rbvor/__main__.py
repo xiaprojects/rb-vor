@@ -36,6 +36,7 @@ from rbvor.publisher import HttpTransport, Publisher, RecordingTransport
 from rbvor.record import IQMeta, RingRecorder
 from rbvor.sdnotify import SdNotify
 from rbvor.sdr import (
+    GAIN_STEP,
     SdrError,
     SdrReader,
     allocate,
@@ -198,14 +199,17 @@ async def _run(cfg, args) -> int:
     channel_from_bridge = args.freq is None and args.replay is None
 
     # RBP-003: listening to the tuned VOR. Off until asked for: by the pilot through
-    # the bridge, or by --listen on a bench. Replay runs faster than sound.
+    # the bridge, or by --listen on a bench. A replay is silent, and faster than
+    # sound, unless --listen asks for it; then it runs at normal speed.
     audio = None
     audio_reporter = None
     listen = getattr(args, "listen", None)
-    if cfg.audio["device"] and live:
+    repeat = getattr(args, "repeat", False)
+    if cfg.audio["device"] and (live or listen):
         from rbvor.identaudio import AudioReporter, IdentAudio
         audio = IdentAudio(cfg.audio)
-        if channel_from_bridge and not args.dry_run:
+        audio.bench = not live
+        if (channel_from_bridge or not live) and not args.dry_run:
             audio_reporter = AudioReporter(audio, cfg.bridge["rest_url"])
 
     controller = Controller(cfg, sdr, publisher, notify=sd.watchdog,
@@ -290,6 +294,17 @@ async def _run(cfg, args) -> int:
         spawn(client.run(), "bridge")
         if audio_reporter is not None:
             spawn(audio_reporter.run(), "audio state")
+
+    elif audio_reporter is not None:
+        # A replay with --listen: the page's switch works, and nothing else on the
+        # bridge does. The channel is the file's.
+        client = BridgeClient(cfg.bridge, lambda mhz: None,
+                              on_connect=audio_reporter.bridge_connected,
+                              fetch_state=transport.fetch,
+                              on_audio=controller.set_audio,
+                              on_volume=audio.set_volume)
+        spawn(client.run(), "bridge")
+        spawn(audio_reporter.run(), "audio state")
 
     if isinstance(transport, HttpTransport):
         from rbvor.heartbeat import Heartbeat
@@ -443,14 +458,28 @@ async def _run(cfg, args) -> int:
                     controller.set_gs_select(1)
                 else:
                     controller.set_channel(meta.nav_freq_hz / 1e6)
+                if listen:                     # after the channel, which turns it off
+                    from rbvor.identaudio import IDENT, VOICE
+                    controller.set_audio(VOICE if listen == "voice" else IDENT)
             for _ in range(12):
                 controller.tick()
                 await asyncio.sleep(0.1)
-            for blk in iq_blocks(args.replay,
-                                 block_samples=cfg.sdr["block_samples"], meta=meta):
-                controller.push(np.conj(blk) if swap else blk)
-                await asyncio.sleep(0)
-            await asyncio.sleep(0.5)
+            due = loop.time()
+            seam = False
+            while True:
+                for blk in iq_blocks(args.replay,
+                                     block_samples=cfg.sdr["block_samples"], meta=meta):
+                    # where the file starts again, the window that spans the jump is
+                    # dropped, as for a gain step (A47)
+                    controller.push(np.conj(blk) if swap else blk, gap=seam)
+                    seam = False
+                    if listen:                 # at the speed it was recorded
+                        due += blk.size / meta.sample_rate_hz
+                    await asyncio.sleep(max(0.0, due - loop.time()) if listen else 0)
+                if not repeat:
+                    break
+                seam = GAIN_STEP
+            await asyncio.sleep(1.0 if listen else 0.5)     # let the sound card finish
             stop.set()
         spawn(replay(), "replay")
 
@@ -515,8 +544,12 @@ def main(argv=None) -> int:
     ap.add_argument("--freq", type=float, default=None,
                     help="fix the channel in MHz and ignore the bridge (bench mode)")
     ap.add_argument("--listen", choices=("ident", "voice"), default=None,
-                    help="with --freq: play the station's Morse identifier, or the whole "
-                         "voice band, on the sound device of the config's audio block")
+                    help="with --freq or --replay: play the station's Morse identifier, or "
+                         "the whole voice band, on the sound device of the config's audio "
+                         "block. A replay then runs at normal speed")
+    ap.add_argument("--repeat", action="store_true",
+                    help="with --replay and --listen: start the file again at its end, "
+                         "until stopped")
     ap.add_argument("--dry-run", action="store_true",
                     help="log payloads instead of POSTing them")
     ap.add_argument("--devices", action="store_true",
@@ -535,8 +568,8 @@ def main(argv=None) -> int:
                     help="suppress the periodic status dashboard")
     ap.add_argument("--version", action="version", version=f"rb-vor {__version__}")
     args = ap.parse_args(argv)
-    if args.listen and args.freq is None:
-        ap.error("--listen needs --freq; under a bridge the pilot asks with voraudio")
+    if args.listen and args.freq is None and args.replay is None:
+        ap.error("--listen needs --freq or --replay; under a bridge the pilot asks with voraudio")
 
     if args.self_test:
         from rbvor.selftest import run_self_test
@@ -550,6 +583,8 @@ def main(argv=None) -> int:
         print(f"configuration error: {e}", file=sys.stderr)
         return 2
 
+    if args.repeat and not (args.replay and args.listen):
+        ap.error("--repeat needs --replay and --listen")
     if args.listen and not cfg.audio["device"]:
         print("--listen: audio.device is empty in the config, so there is no sound card",
               file=sys.stderr)
